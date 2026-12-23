@@ -1,0 +1,63 @@
+@page "/"
+@using Ggg.Core
+@inject MarketClient Client
+
+<PageTitle>Rynek POE2</PageTitle>
+<h1>Rynek POE2</h1>
+
+<form method="get">
+    <select name="category">
+        <option value="">Wszystkie kategorie</option>
+        @foreach (var c in categories)
+        {
+            <option value="@c" selected="@(c == Category)">@c</option>
+        }
+    </select>
+    <button type="submit">Filtruj</button>
+</form>
+
+@if (error is not null)
+{
+    <p>@error</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr><th>Przedmiot</th><th>Kategoria</th><th>Cena (Divine)</th><th>Zmiana 24h</th><th>Wolumen</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var q in quotes)
+            {
+                <tr>
+                    <td>@q.Name</td>
+                    <td>@q.Category</td>
+                    <td>@q.PriceDivine</td>
+                    <td>@(q.LowLiquidity ? "niskopłynne" : q.Change24hPercent is null ? "-" : $"{q.Change24hPercent}%")</td>
+                    <td>@q.Volume</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    [SupplyParameterFromQuery] public string? Category { get; set; }
+
+    private List<QuoteDto> quotes = [];
+    private List<string> categories = [];
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            categories = await Client.GetCategoriesAsync();
+            quotes = await Client.GetQuotesAsync(Category);
+        }
+        catch (HttpRequestException)
+        {
+            error = "Brak połączenia z API.";
+        }
+    }
+}

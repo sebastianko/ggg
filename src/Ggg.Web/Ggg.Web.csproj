@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\Ggg.Core\Ggg.Core.csproj" />
+  </ItemGroup>
+</Project>
