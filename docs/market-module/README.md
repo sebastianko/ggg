@@ -1,6 +1,6 @@
 # Moduł Rynek POE2 (odpowiednik „Finanse”)
 
-Status: Draft v0.1
+Status: Draft v0.2 (decyzje: MVP 1–3, Blazor, SQLite)
 
 ## 1. Cel
 Panel danych rynkowych dla Path of Exile 2 wzorowany na module Finanse: kursy, wykresy historyczne, watchlista, alerty, ruchy rynku, porównania i kalkulatory.
@@ -19,10 +19,11 @@ Panel danych rynkowych dla Path of Exile 2 wzorowany na module Finanse: kursy, w
 | Kalkulatory | Flipping, arbitraż walutowy, wycena stasha |
 
 ## 3. Wymagania funkcjonalne
-- FR-01: Lista notowań z ceną, zmianą 24h/7d, wolumenem.
-- FR-02: Wykres historyczny (1D, 7D, 1M, całość ligi).
-- FR-03: Wybór ligi (Standard, sezonowa, HC, SSF nie dotyczy); dane rozdzielone per liga.
-- FR-04: Watchlista użytkownika.
+Zakres MVP oznaczono [MVP]; pozostałe po MVP.
+- FR-01 [MVP]: Lista notowań z ceną, zmianą 24h/7d, wolumenem.
+- FR-02 [MVP]: Wykres historyczny (1D, 7D, 1M, całość ligi).
+- FR-03 [MVP]: Wybór ligi (Standard, sezonowa, HC); dane rozdzielone per liga. W MVP jedna liga.
+- FR-04 [MVP]: Watchlista użytkownika.
 - FR-05: Alerty cenowe (próg, zmiana %), powiadomienia w web i w nakładce.
 - FR-06: Top movers per kategoria.
 - FR-07: Porównanie do 5 pozycji na jednym wykresie.
@@ -40,9 +41,9 @@ Panel danych rynkowych dla Path of Exile 2 wzorowany na module Finanse: kursy, w
 ## 5. Architektura (.NET)
 - **Ggg.Collector** (Worker Service): harmonogram pobierań, normalizacja, zapis snapshotów.
 - **Ggg.Api** (ASP.NET Core): REST/SignalR dla web i nakładki.
-- **Ggg.Web** (Blazor lub React): dashboard.
-- **Ggg.Overlay** (WPF/WinUI, Windows): wycena spod kursora, alerty.
-- **Baza**: PostgreSQL (+ TimescaleDB opcjonalnie); SQLite jako tryb lekki.
+- **Ggg.Web** (Blazor): dashboard. Decyzja: Blazor.
+- **Ggg.Overlay** (WPF/WinUI, Windows): po MVP.
+- **Baza**: SQLite (EF Core / Microsoft.Data.Sqlite). Decyzja: SQLite.
 
 ### Model danych (szkic)
 - League(Id, Name, Type, StartUtc, EndUtc)
@@ -67,23 +68,31 @@ Panel danych rynkowych dla Path of Exile 2 wzorowany na module Finanse: kursy, w
 - Konsekwencje: warstwa abstrakcji `IPriceSource`, możliwość podmiany źródeł (brak vendor lock-in).
 
 ## 8. ADR-002: Przechowywanie szeregów czasowych
-- Status: Proponowany.
-- Decyzja wstępna: PostgreSQL z partycjonowaniem po lidze i czasie; TimescaleDB opcjonalnie; agregaty godzinowe i dzienne.
-- Konsekwencje: retencja surowych snapshotów ograniczona, agregaty bezterminowo.
+- Status: Zaakceptowany.
+- Kontekst: self-hosting, prosty deployment, jeden zapisujący proces (Collector).
+- Decyzja: SQLite w trybie WAL. Tabela PriceSnapshot z indeksem złożonym (LeagueId, ItemId, TimestampUtc). Agregaty godzinowe i dzienne w osobnych tabelach.
+- Konsekwencje: zero administracji bazy, jeden plik do backupu; zapis tylko z Collectora, API czyta; retencja surowych snapshotów ograniczona (np. 30 dni), agregaty bezterminowo. Dostęp do bazy przez abstrakcję (EF Core/repozytoria), by w razie potrzeby przejść na PostgreSQL.
 
-## 9. MVP
+## 9. ADR-003: Technologia web
+- Status: Zaakceptowany.
+- Decyzja: Blazor (jedna platforma .NET, współdzielone modele DTO z API).
+- Konsekwencje: biblioteka wykresów kompatybilna z Blazor do wyboru w implementacji.
+
+## 10. Zakres MVP
+W zakresie:
 1. Collector + model danych + jedna liga.
 2. API: notowania, historia.
-3. Web: tabela, wykres, watchlista.
-4. Alerty i nakładka.
-5. Kalkulatory (flip, arbitraż, stash).
+3. Web (Blazor): tabela, wykres, watchlista.
 
-## 10. Ryzyka
+Po MVP: alerty i nakładka, kalkulatory (flip, arbitraż, stash).
+
+## 11. Ryzyka
 - Zmiany lub brak API dla POE2, limity zapytań, ToS.
 - Płytki rynek: ceny odstające, manipulacje (stosować medianę i filtrowanie).
-- Reset ligi: nowa partycja danych i migracja Standard.
+- Reset ligi: nowy zestaw danych i migracja Standard.
+- SQLite: ograniczona współbieżność zapisu; ograniczone przez jeden proces zapisujący.
 
-## 11. Otwarte pytania
-- Które kategorie w MVP?
-- Web: Blazor czy React?
-- Baza domyślna: PostgreSQL czy SQLite?
+## 12. Otwarte pytania
+- Które kategorie przedmiotów w MVP?
+- Biblioteka wykresów dla Blazor.
+- Potwierdzenie źródła danych (ADR-001).
