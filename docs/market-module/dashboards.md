@@ -1,6 +1,6 @@
 # Dashboardy modułu Rynek POE2: parytet z Perplexity Finance
 
-Status: Draft v0.3 (wykresy: ADR-006). Uzupełnia `README.md` (v0.5).
+Status: Draft v0.4 (indeksy: ADR-007). Uzupełnia `README.md` (v0.6).
 
 ## 1. Zasada nadrzędna
 
@@ -28,12 +28,12 @@ Kolumna Etap: MVP = zakres pierwszego wydania (kroki 1–3 z `README.md` oraz da
 
 | Funkcja w Perplexity Finance | Odpowiednik w POE2 (lokalna baza) | Etap | Wykres |
 |---|---|---|---|
-| Pasek rynków (S&P, Nasdaq, Dow, VIX) | Pasek indeksów kategorii: zmiana 24h ważona wolumenem dla Currency, Fragments, Omens, Runes, Essences itd.; analog VIX = zmienność indeksu (odchylenie st. zwrotów godzinowych) | MVP | RZ (sparkline) |
+| Pasek rynków (S&P, Nasdaq, Dow, VIX) | Pasek indeksów kategorii i indeksu całego rynku wg ADR-007 (łańcuchowy, ważony obrotem z 7 dni, limit 25%, bez Divine); analog VIX = zmienność indeksu (odchylenie st. godzinowych zwrotów logarytmicznych z 24 h) | MVP | RZ (sparkline) |
 | Market Summary (podsumowanie rynku) | Podsumowanie generowane szablonem z danych: największe ruchy, wolumen, zmienność. Wersja z lokalnym LLM opcjonalnie później | MVP | - |
 | Heatmapa S&P 500 wg sektorów | Heatmapa: kategoria -> przedmiot, wielkość = wolumen, kolor = zmiana % | MVP | RZ (heatmapa/treemapa) |
 | Top movers / trending | Najwięksi zwyżkujący i spadający (24h, 7d) z progiem wolumenu (FR-12) | MVP | - |
 | Strona spółki: Overview | Strona przedmiotu: blok notowania (cena, zmiana, zakres 24h/7d/liga, wolumen) i wykres | MVP | LWC |
-| Wykres świecowy ze średnimi kroczcymi | Świece OHLC z agregacji snapshotów godzinowych (1D, 1W, 1M, liga) + SMA/EMA | MVP | LWC |
+| Wykres świecowy ze średnimi kroczcymi | Świece OHLC z agregacji snapshotów (dzienne i tygodniowe; widok 1D liniowy) + SMA/EMA | MVP | LWC |
 | Strona spółki: Financials | Płynność: wolumen i liczba ofert w czasie, tabele okresowe | MVP | LWC (histogram) |
 | Strona spółki: Historical Data | Tabela snapshotów/agregatów + eksport CSV | MVP | - |
 | Strona spółki: Analysis | Statystyki: zmienność, min/max, korelacja z Divine, trend | MVP | - |
@@ -54,12 +54,11 @@ Kolumna Etap: MVP = zakres pierwszego wydania (kroki 1–3 z `README.md` oraz da
 ## 5. Konsekwencje dla MVP
 
 MVP obejmuje całą macierz poza pozycjami P2 i N/A. Wymaga to:
-- agregatów OHLC godzinowych i dziennych w bazie (ADR-002),
-- definicji indeksu kategorii (waga = wolumen w Divine; do potwierdzenia),
+- agregatów OHLC dziennych i tygodniowych oraz godzinowych serii w bazie (ADR-002),
+- liczenia indeksów wg ADR-007 w Collectorze (tabele IndexValue i IndexWeight),
 - bibliotek wykresów z ADR-006 (Lightweight Charts dla cen, Radzen dla heatmapy i pozostałych),
 - modułu alertów po stronie Collectora lub API (ocena po każdym cyklu zbierania).
 
 ## 6. Otwarte pytania
 
-- Waga indeksu kategorii (wolumen w Divine czy równe wagi).
 - Sposób dostarczania alertów w web (SignalR, e-mail, oba).

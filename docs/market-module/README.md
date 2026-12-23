@@ -1,6 +1,6 @@
 # Moduł Rynek POE2 (odpowiednik „Finanse”)
 
-Status: Draft v0.5 (decyzje: Blazor, SQLite, kategorie = całe Currency Exchange, interwał 60/min 15, P1 w MVP, wykresy: Radzen + Lightweight Charts)
+Status: Draft v0.6 (decyzje: Blazor, SQLite, kategorie = całe Currency Exchange, interwał 60/min 15, P1 w MVP, wykresy: Radzen + Lightweight Charts, indeksy: ADR-007)
 
 Dashboardy i parytet z Perplexity Finance: zobacz `dashboards.md`.
 
@@ -12,7 +12,7 @@ Panel danych rynkowych dla Path of Exile 2 wzorowany na module Finanse: kursy, w
 |---|---|
 | Notowanie (cena, zmiana %) | Kurs przedmiotu/waluty w Divine/Exalted |
 | Wykres historyczny | Szereg czasowy ceny + wolumen, per liga; świece OHLC |
-| Indeksy | Indeksy kategorii (Currency, Fragments, Omens, Runes, Essences, Soul Cores, Uncut Gems itd.) |
+| Indeksy | Indeksy kategorii (Currency, Fragments, Omens, Runes, Essences, Soul Cores, Uncut Gems itd.) wg ADR-007 |
 | Zwyżkujący/spadający | Top movers 24h/7d |
 | Watchlista | Obserwowane przedmioty + alerty |
 | Porównanie | Porównanie przedmiotów/kursów |
@@ -34,7 +34,7 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 - FR-10: Oś wydarzeń (patche) nałożona na wykres (P2).
 - FR-11 [MVP]: Filtr kategorii, wyszukiwarka i sortowanie po wolumenie w tabeli notowań.
 - FR-12 [MVP]: Próg minimalnego wolumenu (konfigurowalny). Pozycje poniżej progu oznaczane jako niskopłynne, bez wyliczania zmiany % (lub z ostrzeżeniem), cena jako mediana.
-- FR-13 [MVP]: Pasek indeksów kategorii (zmiana 24h ważona wolumenem, zmienność indeksu).
+- FR-13 [MVP]: Pasek indeksów kategorii liczonych wg ADR-007 (wartość, zmiana 24h, zmienność indeksu) oraz indeks całego rynku.
 - FR-14 [MVP]: Heatmapa kategorii i przedmiotów (wielkość = wolumen, kolor = zmiana %).
 - FR-15 [MVP]: Podsumowanie rynku generowane szablonem z danych.
 - FR-16 [MVP]: Strona przedmiotu: Overview, płynność, dane historyczne, analiza (zmienność, min/max, korelacja z Divine, trend).
@@ -51,7 +51,7 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 - NFR-07..10: patrz `dashboards.md` (tylko lokalna baza, odtwarzalność, znacznik aktualności, eksport CSV).
 
 ## 5. Architektura (.NET)
-- **Ggg.Collector** (Worker Service): harmonogram pobierań (domyślnie 60 min, minimum 15 min), normalizacja, zapis snapshotów i agregatów OHLC.
+- **Ggg.Collector** (Worker Service): harmonogram pobierań (domyślnie 60 min, minimum 15 min), normalizacja, zapis snapshotów, agregatów OHLC i wartości indeksów.
 - **Ggg.Api** (ASP.NET Core): REST/SignalR dla web i nakładki.
 - **Ggg.Web** (Blazor, tryb Interactive Server dla stron z wykresami): dashboardy. Decyzja: Blazor.
 - **Ggg.Overlay** (WPF/WinUI, Windows): po MVP.
@@ -62,6 +62,8 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 - Item(Id, Category, Name, BaseType, IconUrl)
 - PriceSnapshot(ItemId, LeagueId, TimestampUtc, PriceDivine, PriceExalted, Volume, Listings, Source)
 - OhlcAggregate(ItemId, LeagueId, Interval, PeriodStartUtc, Open, High, Low, Close, Volume)
+- IndexValue(LeagueId, IndexKey, TimestampUtc, Value, ConstituentCount)
+- IndexWeight(LeagueId, IndexKey, EffectiveDateUtc, ItemId, Weight)
 - WatchlistEntry(UserId, ItemId, LeagueId)
 - Alert(Id, UserId, ItemId, Condition, Threshold, State)
 - NewsEvent(Id, Type, TimestampUtc, Title, Url)
@@ -107,23 +109,35 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 - Status: Zaakceptowany.
 - Kontekst: potrzebne wykresy liniowe i świecowe ze średnimi, porównania oraz heatmapa i treemapa. Perplexity Finance korzysta z wykresów TradingView.
 - Decyzja (opcja B): Radzen.Blazor (MIT, natywny Blazor) dla heatmapy, treemapy i pozostałych wykresów; TradingView Lightweight Charts (Apache-2.0) przez cienką warstwę JS interop dla wykresu ceny przedmiotu (linia, świece, SMA/EMA, wolumen, porównanie).
-- Konsekwencje:
-  - plik JS Lightweight Charts hostowany lokalnie w `wwwroot/lib/lightweight-charts/` (bez CDN, zgodnie z NFR-07 i self-hostingiem);
-  - licencja wymaga wskazania TradingView jako twórcy biblioteki: notka atrybucji w stopce aplikacji i plik NOTICE;
-  - Lightweight Charts nie obsługuje heatmapy ani treemapy; te widoki robi Radzen;
-  - strony z wykresami działają w trybie Interactive Server;
-  - dwie biblioteki to większa złożoność utrzymania.
-- Do zweryfikowania: wersja i zgodność Radzen.Blazor 13.4.1 z docelową wersją .NET oraz działanie heatmapy/treemapy na prototypie. Fallback: własny widok SVG/CSS.
+- Konsekwencje: plik JS Lightweight Charts hostowany lokalnie w `wwwroot/lib/lightweight-charts/` (bez CDN); atrybucja TradingView w stopce i plik NOTICE; heatmapa i treemapa w Radzenie; strony z wykresami w trybie Interactive Server; większa złożoność utrzymania.
+- Do zweryfikowania: zgodność Radzen.Blazor 13.4.1 z docelową wersją .NET oraz heatmapa/treemapa na prototypie. Fallback: własny widok SVG/CSS.
 
-## 13. Zakres MVP
+## 13. ADR-007: Metodyka indeksów kategorii
+- Status: Zaakceptowany.
+- Kontekst: pasek indeksów (FR-13) wymaga zdefiniowanych wag. Nie mamy podaży przedmiotów, więc nie da się liczyć kapitalizacji. Dane są godzinowe, ceny w Divine.
+- Decyzja:
+  - indeks łańcuchowy, liczony co godzinę: I(t) = I(t-1) * suma(w_i * P_i(t)) / suma(w_i * P_i(t-1)), wartość bazowa 100 przy pierwszym obliczeniu per liga i indeks;
+  - waga w_i = średni obrót pozycji z ostatnich 7 dni w Divine, przeliczana raz na dobę (00:00 UTC) i stała w ciągu doby;
+  - limit wagi 25% na pozycję; nadwyżka rozdzielana proporcjonalnie na pozostałe (iteracyjnie);
+  - kwalifikacja: średni obrót co najmniej na poziomie progu z FR-12 oraz min. 24 punkty historii;
+  - wyłączenie waluty bazowej (Divine) ze wszystkich indeksów, bo jej cena w Divine zawsze wynosi 1; indeks pokazuje siłę nabywczą Divine względem reszty rynku;
+  - luki: brak snapshotu = przeniesienie ostatniej ceny (do 24 h), potem pozycja wypada z danej godziny, a wagi są renormalizowane;
+  - indeksy: po jednym na kategorię oraz indeks całego rynku (te same zasady);
+  - zmienność indeksu: odchylenie standardowe godzinowych zwrotów logarytmicznych z 24 h;
+  - świece OHLC indeksu liczone z serii indeksu (nie z ważenia świec pozycji), tylko dzienne i tygodniowe; widok 1D jest liniowy, bo przy danych godzinowych świeca godzinowa ma jeden punkt;
+  - kontrola dryfu łańcucha: raz na dobę porównanie z indeksem bezpośrednim (wagi z jednego dnia), ostrzeżenie w logu przy odchyleniu powyżej 1%;
+  - parametry (okno, limit, próg, odchylenie dryfu) w konfiguracji `Index:*`.
+- Konsekwencje: nowe tabele IndexValue i IndexWeight; Collector liczy indeksy po zapisie snapshotów; wyniki są odtwarzalne z snapshotów (NFR-08). Rozważone i odrzucone: równe wagi (szum z pozycji niskopłynnych) oraz formuły Fisher/Törnqvist (nadmiar złożoności dla danych godzinowych).
+
+## 14. Zakres MVP
 W zakresie:
-1. Collector + model danych + jedna liga, wszystkie kategorie Currency Exchange, agregaty OHLC.
+1. Collector + model danych + jedna liga, wszystkie kategorie Currency Exchange, agregaty OHLC, indeksy kategorii.
 2. API: notowania, historia, OHLC, indeksy, movers, screener, watchlista, alerty, eksport CSV.
 3. Web (Blazor): tabela z filtrem kategorii, wykresy liniowe i świecowe, heatmapa, pasek indeksów, strona przedmiotu, watchlista z porównaniem, screener, alerty w web.
 
 Po MVP (P2): nakładka Windows, kalkulatory (flip, arbitraż, stash), oś zdarzeń i kalendarz, opisy dzienne, portfolio, wiadomości.
 
-## 14. Ryzyka
+## 15. Ryzyka
 - Zmiany lub brak API dla POE2, limity zapytań, ToS.
 - Płytki rynek i pozycje niskopłynne: skoki cen i zmiany %, ceny odstające, manipulacje (mediana, próg wolumenu, filtrowanie).
 - Giełda działa na parach walut: wymagana normalizacja do waluty bazowej.
@@ -132,8 +146,8 @@ Po MVP (P2): nakładka Windows, kalkulatory (flip, arbitraż, stash), oś zdarze
 - Dane godzinowe: świece i zmienność są zgrubne; luki przy odpowiedziach 304.
 - Wzrost zakresu MVP: ryzyko opóźnień.
 - Dwie biblioteki wykresów i JS interop: większa złożoność, wymagana atrybucja TradingView.
+- Dryf indeksu łańcuchowego przy dużych wahaniach cen oraz zmiany składu po rebalansowaniu dziennym.
 
-## 15. Otwarte pytania
-- Waga indeksu kategorii: wolumen w Divine (propozycja) czy równe wagi.
-- Domyślna wartość progu minimalnego wolumenu (kod: 10 Divine).
+## 16. Otwarte pytania
+- Domyślna wartość progu minimalnego wolumenu (kod: 10 Divine) i jej wpływ na kwalifikację do indeksów.
 - Sposób dostarczania alertów w web (SignalR, e-mail, oba).
