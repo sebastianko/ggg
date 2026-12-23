@@ -7,12 +7,13 @@ namespace Ggg.Collector;
 public class Worker(
     IServiceScopeFactory scopes,
     IEnumerable<IPriceSource> sources,
+    IEnumerable<ILeagueDiscovery> discovery,
     IConfiguration config,
     ILogger<Worker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        var leagueName = config["Collector:League"] ?? "Standard";
+        var configuredLeague = config["Collector:League"] ?? "auto";
         var minutes = int.TryParse(config["Collector:IntervalMinutes"], out var m) && m > 0 ? m : 60;
 
         using (var scope = scopes.CreateScope())
@@ -25,7 +26,7 @@ public class Worker(
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(minutes));
         do
         {
-            try { await RunOnce(leagueName, ct); }
+            try { await RunOnce(configuredLeague, ct); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 log.LogError(ex, "Collector cycle failed");
@@ -33,8 +34,26 @@ public class Worker(
         } while (await timer.WaitForNextTickAsync(ct));
     }
 
-    private async Task RunOnce(string leagueName, CancellationToken ct)
+    private async Task<string?> ResolveLeague(string configured, CancellationToken ct)
     {
+        if (!configured.Equals("auto", StringComparison.OrdinalIgnoreCase)) return configured;
+        foreach (var d in discovery)
+        {
+            var name = await d.GetCurrentLeagueAsync(ct);
+            if (!string.IsNullOrWhiteSpace(name)) return name;
+        }
+        return null;
+    }
+
+    private async Task RunOnce(string configuredLeague, CancellationToken ct)
+    {
+        var leagueName = await ResolveLeague(configuredLeague, ct);
+        if (leagueName is null)
+        {
+            log.LogWarning("Could not resolve league (Collector:League = {Configured})", configuredLeague);
+            return;
+        }
+
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MarketDbContext>();
 
@@ -54,10 +73,15 @@ public class Worker(
             {
                 if (!items.TryGetValue(q.ItemKey, out var item))
                 {
-                    item = new Item { Key = q.ItemKey, Name = q.Name, Category = q.Category };
+                    item = new Item { Key = q.ItemKey, Name = q.Name, Category = q.Category, IconUrl = q.IconUrl };
                     items[q.ItemKey] = item;
                     db.Items.Add(item);
                 }
+                else if (item.IconUrl is null && q.IconUrl is not null)
+                {
+                    item.IconUrl = q.IconUrl;
+                }
+
                 db.Snapshots.Add(new PriceSnapshot
                 {
                     Item = item,
