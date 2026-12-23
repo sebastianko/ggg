@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddGggData(builder.Configuration);
+builder.Services.AddSingleton<OhlcService>();
 
 var source = builder.Configuration["Collector:Source"] ?? "ninja";
 if (source.Equals("sample", StringComparison.OrdinalIgnoreCase))

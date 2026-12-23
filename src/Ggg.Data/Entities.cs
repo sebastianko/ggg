@@ -1,3 +1,5 @@
+using Ggg.Core;
+
 namespace Ggg.Data;
 
 public class League
@@ -26,6 +28,22 @@ public class PriceSnapshot
     public decimal PriceDivine { get; set; }
     public decimal Volume { get; set; }
     public string Source { get; set; } = "";
+}
+
+public class OhlcAggregate
+{
+    public long Id { get; set; }
+    public int LeagueId { get; set; }
+    public int ItemId { get; set; }
+    public OhlcInterval Interval { get; set; }
+    public DateTime PeriodStartUtc { get; set; }
+    public decimal Open { get; set; }
+    public decimal High { get; set; }
+    public decimal Low { get; set; }
+    public decimal Close { get; set; }
+    public decimal VolumeAvg { get; set; }
+    public decimal VolumeClose { get; set; }
+    public int PointCount { get; set; }
 }
 
 public class WatchlistEntry

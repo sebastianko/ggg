@@ -8,6 +8,7 @@ public class Worker(
     IServiceScopeFactory scopes,
     IEnumerable<IPriceSource> sources,
     IEnumerable<ILeagueDiscovery> discovery,
+    OhlcService ohlc,
     IConfiguration config,
     ILogger<Worker> log) : BackgroundService
 {
@@ -23,6 +24,7 @@ public class Worker(
         {
             var db = scope.ServiceProvider.GetRequiredService<MarketDbContext>();
             await db.Database.EnsureCreatedAsync(ct);
+            await SchemaUpgrades.EnsureAsync(db, ct);
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", ct);
         }
 
@@ -117,5 +119,7 @@ public class Worker(
         }
         await db.SaveChangesAsync(ct);
         log.LogInformation("Saved {Count} snapshots for {League}", count, leagueName);
+
+        await ohlc.UpdateAsync(db, DateTime.UtcNow, ct);
     }
 }

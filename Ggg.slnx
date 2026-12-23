@@ -4,4 +4,5 @@
   <Project Path="src/Ggg.Collector/Ggg.Collector.csproj" />
   <Project Path="src/Ggg.Api/Ggg.Api.csproj" />
   <Project Path="src/Ggg.Web/Ggg.Web.csproj" />
+  <Project Path="tests/Ggg.Core.Tests/Ggg.Core.Tests.csproj" />
 </Solution>
