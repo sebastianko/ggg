@@ -3,11 +3,11 @@
 Wymagania: .NET SDK 9.0.200+ (plik `Ggg.slnx`) lub dowolne SDK 8+ przy otwieraniu projektów osobno.
 
 Projekty:
-- `Ggg.Core` – DTO, `IPriceSource`, `ILeagueDiscovery`, wskaźniki (SMA/EMA), `CandleBuilder` (OHLC), `IndexCalculator` (indeksy).
+- `Ggg.Core` – DTO, `IPriceSource`, `ILeagueDiscovery`, wskaźniki (SMA/EMA), `CandleBuilder` (OHLC), `IndexCalculator` i `IndexStats` (indeksy).
 - `Ggg.Data` – EF Core + SQLite (WAL), model danych (ADR-002).
 - `Ggg.Collector` – Worker Service zapisujący snapshoty cen (poe.ninja lub dane przykładowe), agregaty OHLC i indeksy.
-- `Ggg.Api` – Minimal API: `/api/leagues`, `/api/categories`, `/api/quotes`, `/api/history/{key}`.
-- `Ggg.Web` – Blazor (ADR-003), tabela notowań, strona przedmiotu z wykresem (ADR-006).
+- `Ggg.Api` – Minimal API: `/api/leagues`, `/api/categories`, `/api/quotes`, `/api/history/{key}`, `/api/indices`, `/api/indices/history?key=`.
+- `Ggg.Web` – Blazor (ADR-003): pasek indeksów, tabela notowań, strona przedmiotu `/item/{key}` i strona indeksu `/index?key=` z wykresem (ADR-006).
 - `tests/Ggg.Core.Tests` – testy jednostkowe (xUnit): `dotnet test`.
 
 Uruchomienie (trzy terminale):
@@ -33,7 +33,7 @@ Baza: `%LOCALAPPDATA%/ggg/market.db` (nadpisanie: `Market:DbPath`).
 - Dzienne świece liczone z snapshotów (open = pierwszy, close = ostatni odczyt dnia); tygodniowe z dziennych.
 - Pola wolumenu: `VolumeAvg` (średnia odczytów w okresie) i `VolumeClose` (ostatni odczyt). Semantyka wolumenu źródła (okno czasowe) nie jest zweryfikowana, dlatego wolumen nie jest sumowany.
 - Po każdym cyklu Collector przelicza ostatnie `Ohlc:DailyLookbackDays` dni (domyślnie 2). Przy pierwszym uruchomieniu na istniejącej bazie wykonuje backfill od najstarszego snapshotu.
-- `SchemaUpgrades` tworzy brakujące tabele (`Ohlc`, `IndexValues`, `IndexWeights`) w istniejącej bazie (EnsureCreated nie dodaje tabel). Docelowo migracje EF.
+- `SchemaUpgrades` tworzy brakujące tabele (`Ohlc`, `IndexValues`, `IndexWeights`) w istniejącej bazie (EnsureCreated nie dodaje tabel); wywołują go Collector i API. Docelowo migracje EF.
 - Nie ma świec godzinowych: przy danych godzinowych miałyby jeden punkt (O=H=L=C).
 
 ## Indeksy (ADR-007)
@@ -43,4 +43,5 @@ Baza: `%LOCALAPPDATA%/ggg/market.db` (nadpisanie: `Market:DbPath`).
 - Wagi: średni obrót (`Volume`) z `Index:WindowDays` dni (domyślnie 7), przeliczany raz na dobę UTC, z limitem `Index:MaxWeight` (domyślnie 0,25; przy mniej niż 4 pozycjach limit rośnie do 1/n).
 - Kwalifikacja: `Index:MinPoints` odczytów (domyślnie 24) i średni obrót co najmniej `Index:MinAvgVolume` (domyślnie 10 Divine); klucze z `Index:ExcludeKeys` (domyślnie `divine`) są pomijane. Id waluty bazowej w poe.ninja trzeba potwierdzić na prawdziwych danych.
 - Luki: ostatnia cena jest przenoszona do `Index:MaxStaleHours` godzin (domyślnie 24).
-- Brak backfillu: indeksy zaczynają się od pierwszego cyklu, w którym istnieją kwalifikujące się pozycje. Nie wdrożono jeszcze zmienności indeksu, świec indeksu ani dziennej kontroli dryfu.
+- API `/api/indices`: ostatnia wartość, zmiana względem najstarszego punktu z okna 25 h (wymaga min. 1 h rozpiętości) i zmienność (odchylenie standardowe logarytmicznych zwrotów z tego okna, w procentach). Liczone z zapisanej serii, bez pobierania danych z zewnątrz.
+- Brak backfillu: indeksy zaczynają się od pierwszego cyklu, w którym istnieją kwalifikujące się pozycje. Nie wdrożono jeszcze świec indeksu ani dziennej kontroli dryfu.

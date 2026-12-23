@@ -1,0 +1,42 @@
+@using Ggg.Core
+@inject MarketClient Client
+
+@if (indices.Count > 0)
+{
+    <div class="index-strip">
+        @foreach (var i in indices)
+        {
+            <a class="index-chip" href="/index?key=@Uri.EscapeDataString(i.Key)">
+                <span class="index-name">@i.Name</span>
+                <span class="index-value">@i.Value.ToString("F2")</span>
+                @if (i.Change24hPercent is { } c)
+                {
+                    <span class="@(c >= 0 ? "up" : "down")">@(c >= 0 ? "+" : "")@c.ToString("F2")%</span>
+                }
+                @if (i.Volatility24hPercent is { } v)
+                {
+                    <span class="index-vol">zm. @v.ToString("F2")%</span>
+                }
+            </a>
+        }
+    </div>
+    <p class="muted">Indeksy (ADR-007): stan na @asOf.ToString("u") UTC, źródło: lokalna baza.</p>
+}
+
+@code {
+    private List<IndexSummaryDto> indices = [];
+    private DateTime asOf;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            indices = await Client.GetIndicesAsync();
+            if (indices.Count > 0) asOf = indices.Max(i => i.TimestampUtc);
+        }
+        catch (HttpRequestException)
+        {
+            indices = [];
+        }
+    }
+}

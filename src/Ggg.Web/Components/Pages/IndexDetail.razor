@@ -1,0 +1,58 @@
+@page "/index"
+@rendermode InteractiveServer
+@using Ggg.Core
+@inject MarketClient Client
+
+<PageTitle>Indeks @DisplayName</PageTitle>
+<h1>Indeks: @DisplayName</h1>
+<p><a href="/">&larr; Rynek</a></p>
+
+@if (error is not null)
+{
+    <p>@error</p>
+}
+else if (points is null)
+{
+    <p>Ładowanie...</p>
+}
+else if (points.Count == 0)
+{
+    <p>Brak danych indeksu.</p>
+}
+else
+{
+    <PriceChart Line="points" Height="420" />
+    <p class="muted">
+        Ostatni punkt (UTC): @points[^1].TimeUtc.ToString("u"), wartość @points[^1].Value.ToString("F2").
+        Wartość bazowa 100 przy pierwszym obliczeniu; metodyka: ADR-007. Źródło: lokalna baza.
+    </p>
+}
+
+@code {
+    [SupplyParameterFromQuery] public string? Key { get; set; }
+
+    private List<PointDto>? points;
+    private string? error;
+
+    private string DisplayName =>
+        Key is null ? "" : Key == "market" ? "Rynek" : Key.StartsWith("cat:", StringComparison.Ordinal) ? Key[4..] : Key;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Key))
+        {
+            error = "Brak klucza indeksu.";
+            return;
+        }
+
+        try
+        {
+            points = await Client.GetIndexHistoryAsync(Key, 30);
+            error = null;
+        }
+        catch (HttpRequestException)
+        {
+            error = "Brak połączenia z API.";
+        }
+    }
+}

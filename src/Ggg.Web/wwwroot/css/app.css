@@ -1,0 +1,10 @@
+body { font-family: system-ui, sans-serif; margin: 1rem 2rem; }
+.index-strip { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.index-chip { display: inline-flex; gap: .5rem; align-items: baseline; padding: .35rem .6rem; border: 1px solid #ccc; border-radius: 6px; text-decoration: none; color: inherit; }
+.index-name { font-weight: 600; }
+.up { color: #1a7f37; }
+.down { color: #cf222e; }
+.index-vol, .muted { color: #666; font-size: .85em; }
+table { border-collapse: collapse; }
+th, td { padding: .25rem .6rem; border-bottom: 1px solid #ddd; text-align: left; }
+footer { margin-top: 2rem; }

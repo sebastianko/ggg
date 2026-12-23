@@ -8,8 +8,13 @@ var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
 {
-    scope.ServiceProvider.GetRequiredService<MarketDbContext>().Database.EnsureCreated();
+    var startupDb = scope.ServiceProvider.GetRequiredService<MarketDbContext>();
+    startupDb.Database.EnsureCreated();
+    await SchemaUpgrades.EnsureAsync(startupDb, CancellationToken.None);
 }
+
+static string IndexDisplayName(string key) =>
+    key == "market" ? "Rynek" : key.StartsWith("cat:", StringComparison.Ordinal) ? key[4..] : key;
 
 app.MapGet("/api/leagues", async (MarketDbContext db) =>
     await db.Leagues.AsNoTracking().Select(l => l.Name).ToListAsync());
@@ -62,6 +67,67 @@ app.MapGet("/api/history/{key}", async (MarketDbContext db, string key, string? 
 
     return Results.Ok(rows.OrderBy(r => r.TimestampUtc)
         .Select(r => new HistoryPointDto(r.TimestampUtc, r.PriceDivine, r.Volume)).ToList());
+});
+
+app.MapGet("/api/indices", async (MarketDbContext db, string? league) =>
+{
+    var lg = league ?? await db.Leagues.Select(l => l.Name).FirstOrDefaultAsync();
+    if (lg is null) return Results.Ok(Array.Empty<IndexSummaryDto>());
+
+    var leagueId = await db.Leagues.Where(l => l.Name == lg).Select(l => (int?)l.Id).FirstOrDefaultAsync();
+    if (leagueId is null) return Results.Ok(Array.Empty<IndexSummaryDto>());
+
+    var maxTs = await db.IndexValues.AsNoTracking()
+        .Where(v => v.LeagueId == leagueId)
+        .OrderByDescending(v => v.TimestampUtc)
+        .Select(v => (DateTime?)v.TimestampUtc)
+        .FirstOrDefaultAsync();
+    if (maxTs is null) return Results.Ok(Array.Empty<IndexSummaryDto>());
+
+    var since = maxTs.Value.AddHours(-25);
+    var rows = await db.IndexValues.AsNoTracking()
+        .Where(v => v.LeagueId == leagueId && v.TimestampUtc >= since)
+        .Select(v => new { v.IndexKey, v.TimestampUtc, v.Value, v.ConstituentCount })
+        .ToListAsync();
+
+    var summaries = rows.GroupBy(r => r.IndexKey).Select(g =>
+    {
+        var ordered = g.OrderBy(r => r.TimestampUtc).ToList();
+        var points = ordered.Select(r => new PointDto(r.TimestampUtc, r.Value)).ToList();
+        var vol = IndexStats.LogReturnStdDev(ordered.Select(r => r.Value).ToList());
+        var last = ordered[^1];
+        return new IndexSummaryDto(
+            g.Key,
+            IndexDisplayName(g.Key),
+            last.Value,
+            IndexStats.ChangePercent(points, TimeSpan.FromHours(1)),
+            vol is null ? null : Math.Round((decimal)vol.Value * 100, 4),
+            last.ConstituentCount,
+            last.TimestampUtc);
+    })
+    .OrderBy(s => s.Key == "market" ? 0 : 1)
+    .ThenBy(s => s.Name)
+    .ToList();
+
+    return Results.Ok(summaries);
+});
+
+app.MapGet("/api/indices/history", async (MarketDbContext db, string key, string? league, int? days) =>
+{
+    var lg = league ?? await db.Leagues.Select(l => l.Name).FirstOrDefaultAsync();
+    if (lg is null) return Results.Ok(Array.Empty<PointDto>());
+
+    var leagueId = await db.Leagues.Where(l => l.Name == lg).Select(l => (int?)l.Id).FirstOrDefaultAsync();
+    if (leagueId is null) return Results.Ok(Array.Empty<PointDto>());
+
+    var since = DateTime.UtcNow.AddDays(-(days ?? 30));
+    var rows = await db.IndexValues.AsNoTracking()
+        .Where(v => v.LeagueId == leagueId && v.IndexKey == key && v.TimestampUtc >= since)
+        .Select(v => new { v.TimestampUtc, v.Value })
+        .ToListAsync();
+
+    return Results.Ok(rows.OrderBy(r => r.TimestampUtc)
+        .Select(r => new PointDto(r.TimestampUtc, r.Value)).ToList());
 });
 
 app.Run();
