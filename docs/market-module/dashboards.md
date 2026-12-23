@@ -1,6 +1,6 @@
 # Dashboardy modułu Rynek POE2: parytet z Perplexity Finance
 
-Status: Draft v0.1. Uzupełnia `README.md` (v0.3).
+Status: Draft v0.2 (P1 przeniesione do MVP). Uzupełnia `README.md` (v0.4).
 
 ## 1. Zasada nadrzędna
 
@@ -24,44 +24,43 @@ Definicja „1:1 funkcjonalnie”: każda funkcja Finance, która ma sens dla ry
 
 ## 4. Macierz parytetu
 
-Kolumna Etap: MVP = kroki 1–3 z `README.md`, P1 = pierwszy etap po MVP, P2 = później, N/A = brak odpowiednika w POE2 lub brak danych.
+Kolumna Etap: MVP = zakres pierwszego wydania (kroki 1–3 z `README.md` oraz dawne P1, przeniesione decyzją ADR-005), P2 = po MVP, N/A = brak odpowiednika w POE2 lub brak danych.
 
 | Funkcja w Perplexity Finance | Odpowiednik w POE2 (lokalna baza) | Etap |
 |---|---|---|
-| Pasek rynków (S&P, Nasdaq, Dow, VIX) | Pasek indeksów kategorii: zmiana 24h ważona wolumenem dla Currency, Fragments, Omens, Runes, Essences itd.; analog VIX = zmienność indeksu (odchylenie st. zwrotów godzinowych) | P1 |
-| Market Summary (podsumowanie rynku) | Podsumowanie generowane szablonem z danych: największe ruchy, wolumen, zmienność. Wersja z lokalnym LLM opcjonalnie później | P1 |
-| Heatmapa S&P 500 wg sektorów | Heatmapa: kategoria -> przedmiot, wielkość = wolumen, kolor = zmiana % | P1 |
-| Top movers / trending | Najwięksi zwyżkujący i spadający (24h, 7d) z progiem wolumenu (FR-12) | P1 |
+| Pasek rynków (S&P, Nasdaq, Dow, VIX) | Pasek indeksów kategorii: zmiana 24h ważona wolumenem dla Currency, Fragments, Omens, Runes, Essences itd.; analog VIX = zmienność indeksu (odchylenie st. zwrotów godzinowych) | MVP |
+| Market Summary (podsumowanie rynku) | Podsumowanie generowane szablonem z danych: największe ruchy, wolumen, zmienność. Wersja z lokalnym LLM opcjonalnie później | MVP |
+| Heatmapa S&P 500 wg sektorów | Heatmapa: kategoria -> przedmiot, wielkość = wolumen, kolor = zmiana % | MVP |
+| Top movers / trending | Najwięksi zwyżkujący i spadający (24h, 7d) z progiem wolumenu (FR-12) | MVP |
 | Strona spółki: Overview | Strona przedmiotu: blok notowania (cena, zmiana, zakres 24h/7d/liga, wolumen) i wykres | MVP |
-| Wykres świecowy ze średnimi kroczcymi | Świece OHLC z agregacji snapshotów godzinowych (1D, 1W, 1M, liga) + SMA/EMA | MVP (linia), P1 (świece i średnie) |
-| Strona spółki: Financials | Płynność: wolumen i liczba ofert w czasie, tabele okresowe | P1 |
-| Strona spółki: Historical Data | Tabela snapshotów/agregatów + eksport CSV | MVP (tabela), P1 (CSV) |
-| Strona spółki: Analysis | Statystyki: zmienność, min/max, korelacja z Divine, trend | P1 |
+| Wykres świecowy ze średnimi kroczcymi | Świece OHLC z agregacji snapshotów godzinowych (1D, 1W, 1M, liga) + SMA/EMA | MVP |
+| Strona spółki: Financials | Płynność: wolumen i liczba ofert w czasie, tabele okresowe | MVP |
+| Strona spółki: Historical Data | Tabela snapshotów/agregatów + eksport CSV | MVP |
+| Strona spółki: Analysis | Statystyki: zmienność, min/max, korelacja z Divine, trend | MVP |
 | Strona spółki: Earnings i Earnings Hub | Oś zdarzeń (patche, start i koniec ligi, hotfixy) naniesiona na wykres (FR-10); kalendarz wydarzeń | P2 |
 | Strona spółki: Holders | N/A (brak danych o posiadaczach) | N/A |
 | Strona spółki: Predictions | N/A w MVP; opcjonalnie prosta prognoza trendu | N/A |
 | Daily narrative (opis dnia notowania) | Dzienny opis szablonowy: zamknięcie, zmiana %, wolumen, zdarzenia | P2 |
-| Watchlist (Follow, ruchy, porównanie) | Watchlista: obserwowane przedmioty, zestawienie ruchów, wykres porównawczy | MVP (lista), P1 (zestawienie i porównanie) |
-| Alerty cenowe | Alerty cenowe i wolumenowe (FR-05) | P1 |
-| Screener (język naturalny) | Screener z filtrami: kategoria, cena, zmiana %, wolumen, zmienność; język naturalny z lokalnym LLM opcjonalnie później | P1 |
-| Porównanie tickerów | Porównanie do 5 pozycji (FR-07) | P1 |
+| Watchlist (Follow, ruchy, porównanie) | Watchlista: obserwowane przedmioty, zestawienie ruchów, wykres porównawczy | MVP |
+| Alerty cenowe | Alerty cenowe i wolumenowe (FR-05), powiadomienia w web | MVP |
+| Screener (język naturalny) | Screener z filtrami: kategoria, cena, zmiana %, wolumen, zmienność; język naturalny z lokalnym LLM opcjonalnie później | MVP (filtry) |
+| Porównanie tickerów | Porównanie do 5 pozycji (FR-07) | MVP |
 | Portfolio | Wycena stasha i wartość posiadanych przedmiotów | P2 |
-| Eksport danych do Excel/CSV | Eksport CSV (NFR-10) | P1 |
+| Eksport danych do Excel/CSV | Eksport CSV (NFR-10) | MVP |
 | Rynek krypto, opcje, fundusze i ETF | N/A | N/A |
 | Prediction markets, Politicians | N/A | N/A |
 | Wiadomości o spółce | Patche i ogłoszenia (ręczne lub z RSS), po stronie zdarzeń | P2 |
 
 ## 5. Konsekwencje dla MVP
 
-Zakres MVP (kroki 1–3) obejmuje z macierzy: blok notowania i wykres liniowy, tabelę historii oraz podstawową watchlistę. Pozostałe dashboardy (indeksy, heatmapa, movers, świece, screener, porównania) to P1 i wymagają decyzji o rozszerzeniu zakresu.
-
-Do realizacji P1 potrzebne są:
-- agregaty OHLC godzinowe i dzienne w bazie (rozszerzenie ADR-002),
-- definicja indeksu kategorii (waga = wolumen w Divine),
-- biblioteka wykresów w Blazor obsługująca świece i heatmapę (otwarte pytanie z `README.md`).
+MVP obejmuje teraz całą macierz poza pozycjami P2 i N/A. Wymaga to:
+- agregatów OHLC godzinowych i dziennych w bazie (ADR-002),
+- definicji indeksu kategorii (waga = wolumen w Divine; do potwierdzenia),
+- biblioteki wykresów w Blazor obsługującej linie, świece i heatmapę (ADR-003),
+- modułu alertów po stronie Collectora lub API (ocena po każdym cyklu zbierania).
 
 ## 6. Otwarte pytania
 
-- Czy P1 wchodzi do zakresu MVP, czy zostaje jako etap 2?
-- Czy podsumowania tekstowe mają być szablonowe, czy z lokalnym LLM?
-- Definicja i waga indeksu kategorii (wolumen w Divine czy równe wagi).
+- Biblioteka wykresów dla Blazor.
+- Waga indeksu kategorii (wolumen w Divine czy równe wagi).
+- Sposob dostarczania alertów w web (SignalR, e-mail, oba).
