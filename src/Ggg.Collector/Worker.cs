@@ -10,6 +10,7 @@ public class Worker(
     IEnumerable<ILeagueDiscovery> discovery,
     OhlcService ohlc,
     IndexService indexes,
+    IndexOhlcService indexOhlc,
     IConfiguration config,
     ILogger<Worker> log) : BackgroundService
 {
@@ -124,5 +125,6 @@ public class Worker(
         var now = DateTime.UtcNow;
         await ohlc.UpdateAsync(db, now, ct);
         await indexes.UpdateAsync(db, now, ct);
+        await indexOhlc.UpdateAsync(db, now, ct);
     }
 }

@@ -66,6 +66,20 @@ public class IndexWeight
     public decimal Weight { get; set; }
 }
 
+public class IndexCandle
+{
+    public long Id { get; set; }
+    public int LeagueId { get; set; }
+    public string IndexKey { get; set; } = "";
+    public OhlcInterval Interval { get; set; }
+    public DateTime PeriodStartUtc { get; set; }
+    public decimal Open { get; set; }
+    public decimal High { get; set; }
+    public decimal Low { get; set; }
+    public decimal Close { get; set; }
+    public int PointCount { get; set; }
+}
+
 public class WatchlistEntry
 {
     public int Id { get; set; }

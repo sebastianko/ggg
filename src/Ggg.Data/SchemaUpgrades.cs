@@ -52,6 +52,23 @@ public static class SchemaUpgrades
         await Run(db, ct,
             "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_IndexWeights_LeagueId_IndexKey_EffectiveDateUtc_ItemId\" " +
             "ON \"IndexWeights\" (\"LeagueId\", \"IndexKey\", \"EffectiveDateUtc\", \"ItemId\");");
+
+        await Run(db, ct,
+            "CREATE TABLE IF NOT EXISTS \"IndexOhlc\" (" +
+            "\"Id\" INTEGER NOT NULL CONSTRAINT \"PK_IndexOhlc\" PRIMARY KEY AUTOINCREMENT, " +
+            "\"LeagueId\" INTEGER NOT NULL, " +
+            "\"IndexKey\" TEXT NOT NULL, " +
+            "\"Interval\" INTEGER NOT NULL, " +
+            "\"PeriodStartUtc\" TEXT NOT NULL, " +
+            "\"Open\" TEXT NOT NULL, " +
+            "\"High\" TEXT NOT NULL, " +
+            "\"Low\" TEXT NOT NULL, " +
+            "\"Close\" TEXT NOT NULL, " +
+            "\"PointCount\" INTEGER NOT NULL);");
+
+        await Run(db, ct,
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"IX_IndexOhlc_LeagueId_IndexKey_Interval_PeriodStartUtc\" " +
+            "ON \"IndexOhlc\" (\"LeagueId\", \"IndexKey\", \"Interval\", \"PeriodStartUtc\");");
     }
 
     private static Task Run(MarketDbContext db, CancellationToken ct, string sql) =>

@@ -10,6 +10,7 @@ public class MarketDbContext(DbContextOptions<MarketDbContext> options) : DbCont
     public DbSet<OhlcAggregate> Ohlc => Set<OhlcAggregate>();
     public DbSet<IndexValue> IndexValues => Set<IndexValue>();
     public DbSet<IndexWeight> IndexWeights => Set<IndexWeight>();
+    public DbSet<IndexCandle> IndexOhlc => Set<IndexCandle>();
     public DbSet<WatchlistEntry> Watchlist => Set<WatchlistEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -21,6 +22,7 @@ public class MarketDbContext(DbContextOptions<MarketDbContext> options) : DbCont
         b.Entity<OhlcAggregate>().HasIndex(x => new { x.LeagueId, x.ItemId, x.Interval, x.PeriodStartUtc }).IsUnique();
         b.Entity<IndexValue>().HasIndex(x => new { x.LeagueId, x.IndexKey, x.TimestampUtc }).IsUnique();
         b.Entity<IndexWeight>().HasIndex(x => new { x.LeagueId, x.IndexKey, x.EffectiveDateUtc, x.ItemId }).IsUnique();
+        b.Entity<IndexCandle>().HasIndex(x => new { x.LeagueId, x.IndexKey, x.Interval, x.PeriodStartUtc }).IsUnique();
         b.Entity<WatchlistEntry>().HasIndex(x => new { x.UserId, x.ItemId, x.LeagueId }).IsUnique();
     }
 }

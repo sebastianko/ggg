@@ -8,6 +8,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddGggData(builder.Configuration);
 builder.Services.AddSingleton<OhlcService>();
 builder.Services.AddSingleton<IndexService>();
+builder.Services.AddSingleton<IndexOhlcService>();
 
 var source = builder.Configuration["Collector:Source"] ?? "ninja";
 if (source.Equals("sample", StringComparison.OrdinalIgnoreCase))

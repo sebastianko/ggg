@@ -7,37 +7,62 @@
 <h1>Indeks: @DisplayName</h1>
 <p><a href="/">&larr; Rynek</a></p>
 
+<p>
+    <button @onclick='() => SetMode("line")' disabled="@(mode == "line")">Linia</button>
+    <button @onclick='() => SetMode("daily")' disabled="@(mode == "daily")">Świece 1D</button>
+    <button @onclick='() => SetMode("weekly")' disabled="@(mode == "weekly")">Świece 1W</button>
+</p>
+
 @if (error is not null)
 {
     <p>@error</p>
 }
-else if (points is null)
+else if (points is null && candles is null)
 {
     <p>Ładowanie...</p>
 }
-else if (points.Count == 0)
+else if (IsEmpty)
 {
     <p>Brak danych indeksu.</p>
 }
 else
 {
-    <PriceChart Line="points" Height="420" />
+    @if (mode == "line")
+    {
+        <PriceChart Line="points" Height="420" />
+    }
+    else
+    {
+        <PriceChart Candles="candles" Height="420" />
+    }
     <p class="muted">
-        Ostatni punkt (UTC): @points[^1].TimeUtc.ToString("u"), wartość @points[^1].Value.ToString("F2").
-        Wartość bazowa 100 przy pierwszym obliczeniu; metodyka: ADR-007. Źródło: lokalna baza.
+        @LastPointText()
+        Wartość bazowa 100 przy pierwszym obliczeniu; metodyka: ADR-007. Świece w UTC (tydzień od poniedziałku). Źródło: lokalna baza.
     </p>
 }
 
 @code {
     [SupplyParameterFromQuery] public string? Key { get; set; }
 
+    private string mode = "line";
     private List<PointDto>? points;
+    private List<OhlcPointDto>? candles;
     private string? error;
 
     private string DisplayName =>
         Key is null ? "" : Key == "market" ? "Rynek" : Key.StartsWith("cat:", StringComparison.Ordinal) ? Key[4..] : Key;
 
-    protected override async Task OnParametersSetAsync()
+    private bool IsEmpty => mode == "line" ? (points?.Count ?? 0) == 0 : (candles?.Count ?? 0) == 0;
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task SetMode(string newMode)
+    {
+        mode = newMode;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
     {
         if (string.IsNullOrWhiteSpace(Key))
         {
@@ -47,12 +72,38 @@ else
 
         try
         {
-            points = await Client.GetIndexHistoryAsync(Key, 30);
+            if (mode == "line")
+            {
+                points = await Client.GetIndexHistoryAsync(Key, 30);
+                candles = null;
+            }
+            else
+            {
+                candles = await Client.GetIndexOhlcAsync(Key, mode, mode == "weekly" ? 365 : 90);
+                points = null;
+            }
             error = null;
         }
         catch (HttpRequestException)
         {
             error = "Brak połączenia z API.";
         }
+    }
+
+    private string LastPointText()
+    {
+        if (mode == "line" && points is { Count: > 0 })
+        {
+            var p = points[^1];
+            return $"Ostatni punkt (UTC): {p.TimeUtc:u}, wartość {p.Value:F2}.";
+        }
+
+        if (mode != "line" && candles is { Count: > 0 })
+        {
+            var c = candles[^1];
+            return $"Ostatnia świeca od {c.TimeUtc:u}: O {c.Open:F2}, H {c.High:F2}, L {c.Low:F2}, C {c.Close:F2}.";
+        }
+
+        return "";
     }
 }

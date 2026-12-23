@@ -1,6 +1,6 @@
 # Moduł Rynek POE2 (odpowiednik „Finanse”)
 
-Status: Draft v0.8 (decyzje: Blazor, SQLite, kategorie = całe Currency Exchange, interwał 60/min 15, P1 w MVP, wykresy: Radzen + Lightweight Charts, indeksy: ADR-007 z korektą wzoru i doprecyzowaną zmiennością)
+Status: Draft v0.9 (decyzje: Blazor, SQLite, kategorie = całe Currency Exchange, interwał 60/min 15, P1 w MVP, wykresy: Radzen + Lightweight Charts, indeksy: ADR-007 z korektą wzoru, zmiennością i świecami OHLC indeksu)
 
 Dashboardy i parytet z Perplexity Finance: zobacz `dashboards.md`.
 
@@ -51,7 +51,7 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 - NFR-07..10: patrz `dashboards.md` (tylko lokalna baza, odtwarzalność, znacznik aktualności, eksport CSV).
 
 ## 5. Architektura (.NET)
-- **Ggg.Collector** (Worker Service): harmonogram pobierań (domyślnie 60 min, minimum 15 min), normalizacja, zapis snapshotów, agregatów OHLC i wartości indeksów.
+- **Ggg.Collector** (Worker Service): harmonogram pobierań (domyślnie 60 min, minimum 15 min), normalizacja, zapis snapshotów, agregatów OHLC, wartości indeksów i świec indeksów.
 - **Ggg.Api** (ASP.NET Core): REST/SignalR dla web i nakładki.
 - **Ggg.Web** (Blazor, tryb Interactive Server dla stron z wykresami): dashboardy. Decyzja: Blazor.
 - **Ggg.Overlay** (WPF/WinUI, Windows): po MVP.
@@ -64,6 +64,7 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 - OhlcAggregate(ItemId, LeagueId, Interval, PeriodStartUtc, Open, High, Low, Close, VolumeAvg, VolumeClose, PointCount)
 - IndexValue(LeagueId, IndexKey, TimestampUtc, Value, ConstituentCount)
 - IndexWeight(LeagueId, IndexKey, EffectiveDateUtc, ItemId, Weight)
+- IndexCandle, tabela IndexOhlc(LeagueId, IndexKey, Interval, PeriodStartUtc, Open, High, Low, Close, PointCount)
 - WatchlistEntry(UserId, ItemId, LeagueId)
 - Alert(Id, UserId, ItemId, Condition, Threshold, State)
 - NewsEvent(Id, Type, TimestampUtc, Title, Url)
@@ -86,7 +87,7 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 ## 8. ADR-002: Przechowywanie szeregów czasowych
 - Status: Zaakceptowany.
 - Kontekst: self-hosting, prosty deployment, jeden zapisujący proces (Collector).
-- Decyzja: SQLite w trybie WAL. Tabela PriceSnapshot z indeksem złożonym (LeagueId, ItemId, TimestampUtc). Agregaty OHLC dzienne i tygodniowe w osobnej tabeli (OhlcAggregate), liczone przez Collector po zapisie snapshotów. Świece godzinowe pominięte, bo przy danych godzinowych mają jeden punkt.
+- Decyzja: SQLite w trybie WAL. Tabela PriceSnapshot z indeksem złożonym (LeagueId, ItemId, TimestampUtc). Agregaty OHLC dzienne i tygodniowe w osobnej tabeli (OhlcAggregate), liczone przez Collector po zapisie snapshotów; świece indeksów w tabeli IndexOhlc. Świece godzinowe pominięte, bo przy danych godzinowych mają jeden punkt.
 - Konsekwencje: zero administracji bazy, jeden plik do backupu; zapis tylko z Collectora, API czyta; retencja surowych snapshotów ograniczona (np. 30 dni), agregaty bezterminowo. Dostęp do bazy przez abstrakcję (EF Core/repozytoria), by w razie potrzeby przejść na PostgreSQL. Schemat tworzony przez EnsureCreated i idempotentne DDL (SchemaUpgrades); docelowo migracje EF.
 
 ## 9. ADR-003: Technologia web
@@ -113,7 +114,7 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 - Do zweryfikowania: zgodność Radzen.Blazor 13.4.1 z docelową wersją .NET oraz heatmapa/treemapa na prototypie. Fallback: własny widok SVG/CSS.
 
 ## 13. ADR-007: Metodyka indeksów kategorii
-- Status: Zaakceptowany (v0.7: korekta wzoru; v0.8: doprecyzowanie zmiany i zmienności zgodnie z implementacją).
+- Status: Zaakceptowany (v0.7: korekta wzoru; v0.8: doprecyzowanie zmiany i zmienności; v0.9: świece OHLC indeksu wdrożone).
 - Kontekst: pasek indeksów (FR-13) wymaga zdefiniowanych wag. Nie mamy podaży przedmiotów, więc nie da się liczyć kapitalizacji. Dane są godzinowe, ceny w Divine.
 - Decyzja:
   - indeks łańcuchowy, liczony przy każdym cyklu zbierania (domyślnie co godzinę) na względnych zmianach cen: I(t) = I(t-1) * suma(w_i * P_i(t) / P_i(t-1)) / suma(w_i), gdzie suma obejmuje pozycje z ceną w momentach t i t-1 (wagi renormalizowane); wartość bazowa 100 przy pierwszym obliczeniu per liga i indeks;
@@ -126,11 +127,11 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
   - indeksy: po jednym na kategorię (klucz `cat:{Kategoria}`) oraz indeks całego rynku (klucz `market`), te same zasady;
   - zmiana indeksu (od v0.8): różnica procentowa między ostatnim a najstarszym punktem okna 25 h, liczona przez API z zapisanej serii; przy rozpiętości krótszej niż 1 h brak wartości. W pierwszej dobie historii jest to zmiana z dostępnego okna, a nie pełna zmiana 24h;
   - zmienność indeksu (od v0.8): próbkowe odchylenie standardowe logarytmicznych zwrotów między kolejnymi punktami z okna 25 h (do 24 zwrotów godzinowych), wyrażone w procentach i liczone przez API z zapisanej serii; brak wartości przy mniej niż 2 zwrotach;
-  - świece OHLC indeksu liczone z serii indeksu (nie z ważenia świec pozycji), tylko dzienne i tygodniowe; widok 1D jest liniowy, bo przy danych godzinowych świeca godzinowa ma jeden punkt;
+  - świece OHLC indeksu (od v0.9): liczone przez Collector z zapisanej serii indeksu (nie z ważenia świec pozycji) tym samym `CandleBuilder` co świece przedmiotów; tylko dzienne (UTC) i tygodniowe (od poniedziałku), tabela IndexOhlc; przy pierwszym uruchomieniu backfill z istniejącej serii, później przeliczanie ostatnich 2 dni (`Index:OhlcLookbackDays`). Indeks nie ma wolumenu, więc API zwraca Volume = 0. Widok 1D jest liniowy, bo przy danych godzinowych świeca godzinowa ma jeden punkt;
   - kontrola dryfu łańcucha: raz na dobę porównanie z indeksem bezpośrednim (wagi z jednego dnia), ostrzeżenie w logu przy odchyleniu powyżej 1%;
-  - parametry w konfiguracji `Index:*` (WindowDays, MaxWeight, MinAvgVolume, MinPoints, MaxStaleHours, ExcludeKeys).
-- Stan wdrożenia: wdrożone są wagi, limit, kwalifikacja, łańcuch, przenoszenie cen i zapis do tabel IndexWeights i IndexValues (Collector), endpointy `/api/indices` i `/api/indices/history` ze zmianą i zmiennością (API) oraz pasek indeksów i strona wykresu liniowego `/index?key=` (Web). Niewdrożone: świece OHLC indeksu, kontrola dryfu, backfill historii. Kod nie był jeszcze kompilowany ani testowany na rzeczywistych danych.
-- Konsekwencje: nowe tabele IndexValues i IndexWeights; Collector liczy indeksy po zapisie snapshotów; wyniki są odtwarzalne z snapshotów (NFR-08). Rozważone i odrzucone: równe wagi (szum z pozycji niskopłynnych) oraz formuły Fisher/Törnqvist (nadmiar złożoności dla danych godzinowych).
+  - parametry w konfiguracji `Index:*` (WindowDays, MaxWeight, MinAvgVolume, MinPoints, MaxStaleHours, ExcludeKeys, OhlcLookbackDays).
+- Stan wdrożenia: wdrożone są wagi, limit, kwalifikacja, łańcuch, przenoszenie cen, zapis do tabel IndexWeights i IndexValues oraz świece dzienne i tygodniowe w IndexOhlc (Collector), endpointy `/api/indices`, `/api/indices/history` i `/api/indices/ohlc` (API) oraz pasek indeksów i strona `/index?key=` z przyciskami Linia, Świece 1D i Świece 1W (Web). Niewdrożone: kontrola dryfu, backfill historii serii indeksu. Kod nie był jeszcze kompilowany ani testowany na rzeczywistych danych.
+- Konsekwencje: nowe tabele IndexValues, IndexWeights i IndexOhlc; Collector liczy indeksy i ich świece po zapisie snapshotów; wyniki są odtwarzalne z snapshotów (NFR-08). Rozważone i odrzucone: równe wagi (szum z pozycji niskopłynnych) oraz formuły Fisher/Törnqvist (nadmiar złożoności dla danych godzinowych).
 
 ## 14. Zakres MVP
 W zakresie:
