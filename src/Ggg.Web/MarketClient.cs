@@ -20,6 +20,10 @@ public class MarketClient(HttpClient http)
         await http.GetFromJsonAsync<List<HistoryPointDto>>(
             $"/api/history/{Uri.EscapeDataString(key)}?days={days}") ?? [];
 
+    public async Task<List<OhlcPointDto>> GetItemOhlcAsync(string key, string interval, int days) =>
+        await http.GetFromJsonAsync<List<OhlcPointDto>>(
+            $"/api/ohlc/{Uri.EscapeDataString(key)}?interval={interval}&days={days}") ?? [];
+
     public async Task<List<IndexSummaryDto>> GetIndicesAsync() =>
         await http.GetFromJsonAsync<List<IndexSummaryDto>>("/api/indices") ?? [];
 

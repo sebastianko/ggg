@@ -7,49 +7,121 @@
 <h1>@Key</h1>
 <p><a href="/">&larr; Rynek</a></p>
 
+<p>
+    <button @onclick='() => SetMode("line")' disabled="@(mode == "line")">Linia</button>
+    <button @onclick='() => SetMode("daily")' disabled="@(mode == "daily")">Świece 1D</button>
+    <button @onclick='() => SetMode("weekly")' disabled="@(mode == "weekly")">Świece 1W</button>
+</p>
+
 @if (error is not null)
 {
     <p>@error</p>
 }
-else if (points is null)
+else if (!loaded)
 {
     <p>Ładowanie...</p>
 }
-else if (points.Count == 0)
+else if (IsEmpty)
 {
     <p>Brak danych historycznych.</p>
 }
 else
 {
-    <PriceChart Line="line" Overlays="overlays" Height="420" />
-    <p>Ostatni snapshot (UTC): @points[^1].TimestampUtc.ToString("u"). Źródło: lokalna baza.</p>
+    @if (mode == "line")
+    {
+        <PriceChart Line="line" Overlays="overlays" Height="420" />
+    }
+    else
+    {
+        <PriceChart Candles="candles" Overlays="overlays" Height="420" />
+    }
+    <p class="muted">@LastPointText() Średnie: @OverlayNames. Świece w UTC (tydzień od poniedziałku). Źródło: lokalna baza.</p>
 }
 
 @code {
     [Parameter] public string Key { get; set; } = "";
 
-    private List<HistoryPointDto>? points;
+    private string mode = "line";
+    private bool loaded;
     private List<PointDto> line = [];
+    private List<OhlcPointDto> candles = [];
     private List<OverlayDto> overlays = [];
     private string? error;
 
-    protected override async Task OnParametersSetAsync()
+    private bool IsEmpty => mode == "line" ? line.Count == 0 : candles.Count == 0;
+
+    private string OverlayNames => string.Join(", ", overlays.Select(o => o.Name));
+
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task SetMode(string newMode)
     {
+        mode = newMode;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loaded = false;
         try
         {
-            points = await Client.GetHistoryAsync(Key, 30);
-            var prices = points.Select(p => p.PriceDivine).ToList();
-            line = points.Select(p => new PointDto(p.TimestampUtc, p.PriceDivine)).ToList();
+            if (mode == "line")
+            {
+                var points = await Client.GetHistoryAsync(Key, 30);
+                line = points.Select(p => new PointDto(p.TimestampUtc, p.PriceDivine)).ToList();
+                var times = line.Select(p => p.TimeUtc).ToList();
+                var prices = line.Select(p => p.Value).ToList();
+                overlays =
+                [
+                    OverlayBuilder.Build("SMA 24", times, Indicators.Sma(prices, 24)),
+                    OverlayBuilder.Build("EMA 24", times, Indicators.Ema(prices, 24))
+                ];
+                candles = [];
+            }
+            else
+            {
+                var weekly = mode == "weekly";
+                candles = await Client.GetItemOhlcAsync(Key, mode, weekly ? 365 : 90);
+                var times = candles.Select(c => c.TimeUtc).ToList();
+                var closes = candles.Select(c => c.Close).ToList();
+                overlays = weekly
+                    ?
+                    [
+                        OverlayBuilder.Build("SMA 4", times, Indicators.Sma(closes, 4)),
+                        OverlayBuilder.Build("EMA 8", times, Indicators.Ema(closes, 8))
+                    ]
+                    :
+                    [
+                        OverlayBuilder.Build("SMA 7", times, Indicators.Sma(closes, 7)),
+                        OverlayBuilder.Build("EMA 21", times, Indicators.Ema(closes, 21))
+                    ];
+                line = [];
+            }
 
-            var sma = Indicators.Sma(prices, 24);
-            var smaPoints = new List<PointDto>();
-            for (var i = 0; i < points.Count; i++)
-                if (sma[i] is { } v) smaPoints.Add(new PointDto(points[i].TimestampUtc, v));
-            overlays = [new OverlayDto("SMA 24", smaPoints)];
+            error = null;
         }
         catch (HttpRequestException)
         {
             error = "Brak połączenia z API.";
         }
+
+        loaded = true;
+    }
+
+    private string LastPointText()
+    {
+        if (mode == "line" && line.Count > 0)
+        {
+            var p = line[^1];
+            return $"Ostatni snapshot (UTC): {p.TimeUtc:u}, cena {p.Value:0.####} Divine.";
+        }
+
+        if (mode != "line" && candles.Count > 0)
+        {
+            var c = candles[^1];
+            return $"Ostatnia świeca od {c.TimeUtc:u}: O {c.Open:0.####}, H {c.High:0.####}, L {c.Low:0.####}, C {c.Close:0.####} Divine.";
+        }
+
+        return "";
     }
 }

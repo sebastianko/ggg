@@ -69,6 +69,28 @@ app.MapGet("/api/history/{key}", async (MarketDbContext db, string key, string? 
         .Select(r => new HistoryPointDto(r.TimestampUtc, r.PriceDivine, r.Volume)).ToList());
 });
 
+app.MapGet("/api/ohlc/{key}", async (MarketDbContext db, string key, string? league, string? interval, int? days) =>
+{
+    var lg = league ?? await db.Leagues.Select(l => l.Name).FirstOrDefaultAsync();
+    if (lg is null) return Results.Ok(Array.Empty<OhlcPointDto>());
+
+    var leagueId = await db.Leagues.Where(l => l.Name == lg).Select(l => (int?)l.Id).FirstOrDefaultAsync();
+    var itemId = await db.Items.Where(i => i.Key == key).Select(i => (int?)i.Id).FirstOrDefaultAsync();
+    if (leagueId is null || itemId is null) return Results.Ok(Array.Empty<OhlcPointDto>());
+
+    var iv = string.Equals(interval, "weekly", StringComparison.OrdinalIgnoreCase)
+        ? OhlcInterval.Weekly
+        : OhlcInterval.Daily;
+    var since = DateTime.UtcNow.AddDays(-(days ?? (iv == OhlcInterval.Weekly ? 365 : 90)));
+
+    var rows = await db.Ohlc.AsNoTracking()
+        .Where(o => o.LeagueId == leagueId && o.ItemId == itemId && o.Interval == iv && o.PeriodStartUtc >= since)
+        .ToListAsync();
+
+    return Results.Ok(rows.OrderBy(o => o.PeriodStartUtc)
+        .Select(o => new OhlcPointDto(o.PeriodStartUtc, o.Open, o.High, o.Low, o.Close, o.VolumeAvg)).ToList());
+});
+
 app.MapGet("/api/indices", async (MarketDbContext db, string? league) =>
 {
     var lg = league ?? await db.Leagues.Select(l => l.Name).FirstOrDefaultAsync();

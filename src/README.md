@@ -3,11 +3,11 @@
 Wymagania: .NET SDK 9.0.200+ (plik `Ggg.slnx`) lub dowolne SDK 8+ przy otwieraniu projektów osobno.
 
 Projekty:
-- `Ggg.Core` – DTO, `IPriceSource`, `ILeagueDiscovery`, wskaźniki (SMA/EMA), `CandleBuilder` (OHLC), `IndexCalculator` i `IndexStats` (indeksy).
+- `Ggg.Core` – DTO, `IPriceSource`, `ILeagueDiscovery`, wskaźniki (SMA/EMA), `OverlayBuilder`, `CandleBuilder` (OHLC), `IndexCalculator` i `IndexStats` (indeksy).
 - `Ggg.Data` – EF Core + SQLite (WAL), model danych (ADR-002).
 - `Ggg.Collector` – Worker Service zapisujący snapshoty cen (poe.ninja lub dane przykładowe), agregaty OHLC, indeksy i świece indeksów.
-- `Ggg.Api` – Minimal API: `/api/leagues`, `/api/categories`, `/api/quotes`, `/api/history/{key}`, `/api/indices`, `/api/indices/history?key=`, `/api/indices/ohlc?key=&interval=daily|weekly`.
-- `Ggg.Web` – Blazor (ADR-003): pasek indeksów, tabela notowań, strona przedmiotu `/item/{key}` i strona indeksu `/index?key=` z wykresem liniowym i świecowym (ADR-006).
+- `Ggg.Api` – Minimal API: `/api/leagues`, `/api/categories`, `/api/quotes`, `/api/history/{key}`, `/api/ohlc/{key}?interval=daily|weekly`, `/api/indices`, `/api/indices/history?key=`, `/api/indices/ohlc?key=&interval=daily|weekly`.
+- `Ggg.Web` – Blazor (ADR-003): pasek indeksów, tabela notowań, strona przedmiotu `/item/{key}` (linia, świece 1D i 1W, SMA/EMA) i strona indeksu `/index?key=` z wykresem liniowym i świecowym (ADR-006).
 - `tests/Ggg.Core.Tests` – testy jednostkowe (xUnit): `dotnet test`.
 
 Uruchomienie (trzy terminale):
@@ -31,10 +31,16 @@ Baza: `%LOCALAPPDATA%/ggg/market.db` (nadpisanie: `Market:DbPath`).
 
 - Tabela `Ohlc` (encja `OhlcAggregate`): świece dzienne i tygodniowe per liga i przedmiot; okresy w UTC, tydzień zaczyna się w poniedziałek.
 - Dzienne świece liczone z snapshotów (open = pierwszy, close = ostatni odczyt dnia); tygodniowe z dziennych.
-- Pola wolumenu: `VolumeAvg` (średnia odczytów w okresie) i `VolumeClose` (ostatni odczyt). Semantyka wolumenu źródła (okno czasowe) nie jest zweryfikowana, dlatego wolumen nie jest sumowany.
+- Pola wolumenu: `VolumeAvg` (średnia odczytów w okresie) i `VolumeClose` (ostatni odczyt). Semantyka wolumenu źródła (okno czasowe) nie jest zweryfikowana, dlatego wolumen nie jest sumowany. `/api/ohlc/{key}` zwraca w polu `Volume` wartość `VolumeAvg`.
 - Po każdym cyklu Collector przelicza ostatnie `Ohlc:DailyLookbackDays` dni (domyślnie 2). Przy pierwszym uruchomieniu na istniejącej bazie wykonuje backfill od najstarszego snapshotu.
 - `SchemaUpgrades` tworzy brakujące tabele (`Ohlc`, `IndexValues`, `IndexWeights`, `IndexOhlc`) w istniejącej bazie (EnsureCreated nie dodaje tabel); wywołują go Collector i API. Docelowo migracje EF.
 - Nie ma świec godzinowych: przy danych godzinowych miałyby jeden punkt (O=H=L=C).
+
+## Wykres przedmiotu
+
+- Widok linii: snapshoty z 30 dni, średnie SMA 24 i EMA 24 (w snapshotach, czyli ok. doby przy danych godzinowych).
+- Widok świec 1D: 90 dni, SMA 7 i EMA 21 liczone z cen zamknięcia. Widok świec 1W: 365 dni, SMA 4 i EMA 8.
+- Okresy średnich są stałe w kodzie strony `Item.razor`; przy krótkiej historii średnie nie pojawią się do końca rozgrzewki.
 
 ## Indeksy (ADR-007)
 
