@@ -9,6 +9,7 @@ public class Worker(
     IEnumerable<IPriceSource> sources,
     IEnumerable<ILeagueDiscovery> discovery,
     OhlcService ohlc,
+    IndexService indexes,
     IConfiguration config,
     ILogger<Worker> log) : BackgroundService
 {
@@ -120,6 +121,8 @@ public class Worker(
         await db.SaveChangesAsync(ct);
         log.LogInformation("Saved {Count} snapshots for {League}", count, leagueName);
 
-        await ohlc.UpdateAsync(db, DateTime.UtcNow, ct);
+        var now = DateTime.UtcNow;
+        await ohlc.UpdateAsync(db, now, ct);
+        await indexes.UpdateAsync(db, now, ct);
     }
 }

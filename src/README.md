@@ -3,9 +3,9 @@
 Wymagania: .NET SDK 9.0.200+ (plik `Ggg.slnx`) lub dowolne SDK 8+ przy otwieraniu projektów osobno.
 
 Projekty:
-- `Ggg.Core` – DTO, `IPriceSource`, `ILeagueDiscovery`, wskaźniki (SMA/EMA), `CandleBuilder` (OHLC).
+- `Ggg.Core` – DTO, `IPriceSource`, `ILeagueDiscovery`, wskaźniki (SMA/EMA), `CandleBuilder` (OHLC), `IndexCalculator` (indeksy).
 - `Ggg.Data` – EF Core + SQLite (WAL), model danych (ADR-002).
-- `Ggg.Collector` – Worker Service zapisujący snapshoty cen (poe.ninja lub dane przykładowe) i agregaty OHLC.
+- `Ggg.Collector` – Worker Service zapisujący snapshoty cen (poe.ninja lub dane przykładowe), agregaty OHLC i indeksy.
 - `Ggg.Api` – Minimal API: `/api/leagues`, `/api/categories`, `/api/quotes`, `/api/history/{key}`.
 - `Ggg.Web` – Blazor (ADR-003), tabela notowań, strona przedmiotu z wykresem (ADR-006).
 - `tests/Ggg.Core.Tests` – testy jednostkowe (xUnit): `dotnet test`.
@@ -33,5 +33,14 @@ Baza: `%LOCALAPPDATA%/ggg/market.db` (nadpisanie: `Market:DbPath`).
 - Dzienne świece liczone z snapshotów (open = pierwszy, close = ostatni odczyt dnia); tygodniowe z dziennych.
 - Pola wolumenu: `VolumeAvg` (średnia odczytów w okresie) i `VolumeClose` (ostatni odczyt). Semantyka wolumenu źródła (okno czasowe) nie jest zweryfikowana, dlatego wolumen nie jest sumowany.
 - Po każdym cyklu Collector przelicza ostatnie `Ohlc:DailyLookbackDays` dni (domyślnie 2). Przy pierwszym uruchomieniu na istniejącej bazie wykonuje backfill od najstarszego snapshotu.
-- `SchemaUpgrades` tworzy tabelę `Ohlc` w istniejącej bazie (EnsureCreated nie dodaje tabel). Docelowo migracje EF.
+- `SchemaUpgrades` tworzy brakujące tabele (`Ohlc`, `IndexValues`, `IndexWeights`) w istniejącej bazie (EnsureCreated nie dodaje tabel). Docelowo migracje EF.
 - Nie ma świec godzinowych: przy danych godzinowych miałyby jeden punkt (O=H=L=C).
+
+## Indeksy (ADR-007)
+
+- Tabele: `IndexWeights` (wagi na dzień i indeks) oraz `IndexValues` (wartości indeksu w czasie). Klucze indeksów: `market` oraz `cat:{Kategoria}`.
+- Wzór łańcuchowy na względnych zmianach cen: I(t) = I(t-1) * suma(w * P(t)/P(t-1)) / suma(w), po pozycjach z ceną w obu momentach. Wartość bazowa 100 przy pierwszym obliczeniu.
+- Wagi: średni obrót (`Volume`) z `Index:WindowDays` dni (domyślnie 7), przeliczany raz na dobę UTC, z limitem `Index:MaxWeight` (domyślnie 0,25; przy mniej niż 4 pozycjach limit rośnie do 1/n).
+- Kwalifikacja: `Index:MinPoints` odczytów (domyślnie 24) i średni obrót co najmniej `Index:MinAvgVolume` (domyślnie 10 Divine); klucze z `Index:ExcludeKeys` (domyślnie `divine`) są pomijane. Id waluty bazowej w poe.ninja trzeba potwierdzić na prawdziwych danych.
+- Luki: ostatnia cena jest przenoszona do `Index:MaxStaleHours` godzin (domyślnie 24).
+- Brak backfillu: indeksy zaczynają się od pierwszego cyklu, w którym istnieją kwalifikujące się pozycje. Nie wdrożono jeszcze zmienności indeksu, świec indeksu ani dziennej kontroli dryfu.

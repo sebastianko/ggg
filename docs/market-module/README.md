@@ -1,6 +1,6 @@
 # Moduł Rynek POE2 (odpowiednik „Finanse”)
 
-Status: Draft v0.6 (decyzje: Blazor, SQLite, kategorie = całe Currency Exchange, interwał 60/min 15, P1 w MVP, wykresy: Radzen + Lightweight Charts, indeksy: ADR-007)
+Status: Draft v0.7 (decyzje: Blazor, SQLite, kategorie = całe Currency Exchange, interwał 60/min 15, P1 w MVP, wykresy: Radzen + Lightweight Charts, indeksy: ADR-007 z korektą wzoru)
 
 Dashboardy i parytet z Perplexity Finance: zobacz `dashboards.md`.
 
@@ -61,7 +61,7 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 - League(Id, Name, Type, StartUtc, EndUtc)
 - Item(Id, Category, Name, BaseType, IconUrl)
 - PriceSnapshot(ItemId, LeagueId, TimestampUtc, PriceDivine, PriceExalted, Volume, Listings, Source)
-- OhlcAggregate(ItemId, LeagueId, Interval, PeriodStartUtc, Open, High, Low, Close, Volume)
+- OhlcAggregate(ItemId, LeagueId, Interval, PeriodStartUtc, Open, High, Low, Close, VolumeAvg, VolumeClose, PointCount)
 - IndexValue(LeagueId, IndexKey, TimestampUtc, Value, ConstituentCount)
 - IndexWeight(LeagueId, IndexKey, EffectiveDateUtc, ItemId, Weight)
 - WatchlistEntry(UserId, ItemId, LeagueId)
@@ -86,8 +86,8 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 ## 8. ADR-002: Przechowywanie szeregów czasowych
 - Status: Zaakceptowany.
 - Kontekst: self-hosting, prosty deployment, jeden zapisujący proces (Collector).
-- Decyzja: SQLite w trybie WAL. Tabela PriceSnapshot z indeksem złożonym (LeagueId, ItemId, TimestampUtc). Agregaty OHLC godzinowe i dzienne w osobnej tabeli (OhlcAggregate), liczone przez Collector po zapisie snapshotów.
-- Konsekwencje: zero administracji bazy, jeden plik do backupu; zapis tylko z Collectora, API czyta; retencja surowych snapshotów ograniczona (np. 30 dni), agregaty bezterminowo. Dostęp do bazy przez abstrakcję (EF Core/repozytoria), by w razie potrzeby przejść na PostgreSQL.
+- Decyzja: SQLite w trybie WAL. Tabela PriceSnapshot z indeksem złożonym (LeagueId, ItemId, TimestampUtc). Agregaty OHLC dzienne i tygodniowe w osobnej tabeli (OhlcAggregate), liczone przez Collector po zapisie snapshotów. Świece godzinowe pominięte, bo przy danych godzinowych mają jeden punkt.
+- Konsekwencje: zero administracji bazy, jeden plik do backupu; zapis tylko z Collectora, API czyta; retencja surowych snapshotów ograniczona (np. 30 dni), agregaty bezterminowo. Dostęp do bazy przez abstrakcję (EF Core/repozytoria), by w razie potrzeby przejść na PostgreSQL. Schemat tworzony przez EnsureCreated i idempotentne DDL (SchemaUpgrades); docelowo migracje EF.
 
 ## 9. ADR-003: Technologia web
 - Status: Zaakceptowany.
@@ -113,21 +113,23 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 - Do zweryfikowania: zgodność Radzen.Blazor 13.4.1 z docelową wersją .NET oraz heatmapa/treemapa na prototypie. Fallback: własny widok SVG/CSS.
 
 ## 13. ADR-007: Metodyka indeksów kategorii
-- Status: Zaakceptowany.
+- Status: Zaakceptowany (korekta wzoru w v0.7).
 - Kontekst: pasek indeksów (FR-13) wymaga zdefiniowanych wag. Nie mamy podaży przedmiotów, więc nie da się liczyć kapitalizacji. Dane są godzinowe, ceny w Divine.
 - Decyzja:
-  - indeks łańcuchowy, liczony co godzinę: I(t) = I(t-1) * suma(w_i * P_i(t)) / suma(w_i * P_i(t-1)), wartość bazowa 100 przy pierwszym obliczeniu per liga i indeks;
+  - indeks łańcuchowy, liczony przy każdym cyklu zbierania (domyślnie co godzinę) na względnych zmianach cen: I(t) = I(t-1) * suma(w_i * P_i(t) / P_i(t-1)) / suma(w_i), gdzie suma obejmuje pozycje z ceną w momentach t i t-1 (wagi renormalizowane); wartość bazowa 100 przy pierwszym obliczeniu per liga i indeks;
+  - korekta względem v0.6: wcześniejszy zapis I(t) = I(t-1) * suma(w_i * P_i(t)) / suma(w_i * P_i(t-1)) ważyłby ceny, a nie udziały wartości. Przy wagach będących udziałami obrotu faworyzowałby drogie pozycje; poprawny jest wzór na względnych zmianach cen;
   - waga w_i = średni obrót pozycji z ostatnich 7 dni w Divine, przeliczana raz na dobę (00:00 UTC) i stała w ciągu doby;
-  - limit wagi 25% na pozycję; nadwyżka rozdzielana proporcjonalnie na pozostałe (iteracyjnie);
+  - limit wagi 25% na pozycję; nadwyżka rozdzielana proporcjonalnie na pozostałe (iteracyjnie); gdy pozycji jest mniej niż 4, limit rośnie do 1/n;
   - kwalifikacja: średni obrót co najmniej na poziomie progu z FR-12 oraz min. 24 punkty historii;
   - wyłączenie waluty bazowej (Divine) ze wszystkich indeksów, bo jej cena w Divine zawsze wynosi 1; indeks pokazuje siłę nabywczą Divine względem reszty rynku;
   - luki: brak snapshotu = przeniesienie ostatniej ceny (do 24 h), potem pozycja wypada z danej godziny, a wagi są renormalizowane;
-  - indeksy: po jednym na kategorię oraz indeks całego rynku (te same zasady);
+  - indeksy: po jednym na kategorię (klucz `cat:{Kategoria}`) oraz indeks całego rynku (klucz `market`), te same zasady;
   - zmienność indeksu: odchylenie standardowe godzinowych zwrotów logarytmicznych z 24 h;
   - świece OHLC indeksu liczone z serii indeksu (nie z ważenia świec pozycji), tylko dzienne i tygodniowe; widok 1D jest liniowy, bo przy danych godzinowych świeca godzinowa ma jeden punkt;
   - kontrola dryfu łańcucha: raz na dobę porównanie z indeksem bezpośrednim (wagi z jednego dnia), ostrzeżenie w logu przy odchyleniu powyżej 1%;
-  - parametry (okno, limit, próg, odchylenie dryfu) w konfiguracji `Index:*`.
-- Konsekwencje: nowe tabele IndexValue i IndexWeight; Collector liczy indeksy po zapisie snapshotów; wyniki są odtwarzalne z snapshotów (NFR-08). Rozważone i odrzucone: równe wagi (szum z pozycji niskopłynnych) oraz formuły Fisher/Törnqvist (nadmiar złożoności dla danych godzinowych).
+  - parametry w konfiguracji `Index:*` (WindowDays, MaxWeight, MinAvgVolume, MinPoints, MaxStaleHours, ExcludeKeys).
+- Stan wdrożenia: wdrożone są wagi, limit, kwalifikacja, łańcuch, przenoszenie cen i zapis do tabel IndexWeights i IndexValues. Niewdrożone: zmienność indeksu, świece indeksu, kontrola dryfu, backfill historii.
+- Konsekwencje: nowe tabele IndexValues i IndexWeights; Collector liczy indeksy po zapisie snapshotów; wyniki są odtwarzalne z snapshotów (NFR-08). Rozważone i odrzucone: równe wagi (szum z pozycji niskopłynnych) oraz formuły Fisher/Törnqvist (nadmiar złożoności dla danych godzinowych).
 
 ## 14. Zakres MVP
 W zakresie:
@@ -147,7 +149,9 @@ Po MVP (P2): nakładka Windows, kalkulatory (flip, arbitraż, stash), oś zdarze
 - Wzrost zakresu MVP: ryzyko opóźnień.
 - Dwie biblioteki wykresów i JS interop: większa złożoność, wymagana atrybucja TradingView.
 - Dryf indeksu łańcuchowego przy dużych wahaniach cen oraz zmiany składu po rebalansowaniu dziennym.
+- Id waluty bazowej w poe.ninja (domyślnie `divine`) i semantyka wolumenu źródła nie są zweryfikowane na prawdziwych danych.
 
 ## 16. Otwarte pytania
 - Domyślna wartość progu minimalnego wolumenu (kod: 10 Divine) i jej wpływ na kwalifikację do indeksów.
 - Sposób dostarczania alertów w web (SignalR, e-mail, oba).
+- Potwierdzenie identyfikatora Divine Orb i okna czasowego wolumenu w danych poe.ninja.

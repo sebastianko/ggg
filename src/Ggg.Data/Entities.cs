@@ -46,6 +46,26 @@ public class OhlcAggregate
     public int PointCount { get; set; }
 }
 
+public class IndexValue
+{
+    public long Id { get; set; }
+    public int LeagueId { get; set; }
+    public string IndexKey { get; set; } = "";
+    public DateTime TimestampUtc { get; set; }
+    public decimal Value { get; set; }
+    public int ConstituentCount { get; set; }
+}
+
+public class IndexWeight
+{
+    public long Id { get; set; }
+    public int LeagueId { get; set; }
+    public string IndexKey { get; set; } = "";
+    public DateTime EffectiveDateUtc { get; set; }
+    public int ItemId { get; set; }
+    public decimal Weight { get; set; }
+}
+
 public class WatchlistEntry
 {
     public int Id { get; set; }
