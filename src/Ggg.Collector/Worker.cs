@@ -11,10 +11,13 @@ public class Worker(
     IConfiguration config,
     ILogger<Worker> log) : BackgroundService
 {
+    public const int MinIntervalMinutes = 15;
+    public const int DefaultIntervalMinutes = 60;
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         var configuredLeague = config["Collector:League"] ?? "auto";
-        var minutes = int.TryParse(config["Collector:IntervalMinutes"], out var m) && m > 0 ? m : 60;
+        var minutes = ResolveInterval();
 
         using (var scope = scopes.CreateScope())
         {
@@ -22,6 +25,8 @@ public class Worker(
             await db.Database.EnsureCreatedAsync(ct);
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", ct);
         }
+
+        log.LogInformation("Refresh interval: {Minutes} min (minimum {Min} min)", minutes, MinIntervalMinutes);
 
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(minutes));
         do
@@ -32,6 +37,22 @@ public class Worker(
                 log.LogError(ex, "Collector cycle failed");
             }
         } while (await timer.WaitForNextTickAsync(ct));
+    }
+
+    private int ResolveInterval()
+    {
+        if (!int.TryParse(config["Collector:IntervalMinutes"], out var requested) || requested <= 0)
+            return DefaultIntervalMinutes;
+
+        if (requested < MinIntervalMinutes)
+        {
+            log.LogWarning(
+                "Collector:IntervalMinutes = {Requested} is below the minimum; using {Min} min",
+                requested, MinIntervalMinutes);
+            return MinIntervalMinutes;
+        }
+
+        return requested;
     }
 
     private async Task<string?> ResolveLeague(string configured, CancellationToken ct)
