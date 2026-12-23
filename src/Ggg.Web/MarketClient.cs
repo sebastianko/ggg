@@ -15,4 +15,8 @@ public class MarketClient(HttpClient http)
 
     public async Task<List<string>> GetCategoriesAsync() =>
         await http.GetFromJsonAsync<List<string>>("/api/categories") ?? [];
+
+    public async Task<List<HistoryPointDto>> GetHistoryAsync(string key, int days = 30) =>
+        await http.GetFromJsonAsync<List<HistoryPointDto>>(
+            $"/api/history/{Uri.EscapeDataString(key)}?days={days}") ?? [];
 }

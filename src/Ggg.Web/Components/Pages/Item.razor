@@ -1,0 +1,55 @@
+@page "/item/{Key}"
+@rendermode InteractiveServer
+@using Ggg.Core
+@inject MarketClient Client
+
+<PageTitle>@Key</PageTitle>
+<h1>@Key</h1>
+<p><a href="/">&larr; Rynek</a></p>
+
+@if (error is not null)
+{
+    <p>@error</p>
+}
+else if (points is null)
+{
+    <p>Ładowanie...</p>
+}
+else if (points.Count == 0)
+{
+    <p>Brak danych historycznych.</p>
+}
+else
+{
+    <PriceChart Line="line" Overlays="overlays" Height="420" />
+    <p>Ostatni snapshot (UTC): @points[^1].TimestampUtc.ToString("u"). Źródło: lokalna baza.</p>
+}
+
+@code {
+    [Parameter] public string Key { get; set; } = "";
+
+    private List<HistoryPointDto>? points;
+    private List<PointDto> line = [];
+    private List<OverlayDto> overlays = [];
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            points = await Client.GetHistoryAsync(Key, 30);
+            var prices = points.Select(p => p.PriceDivine).ToList();
+            line = points.Select(p => new PointDto(p.TimestampUtc, p.PriceDivine)).ToList();
+
+            var sma = Indicators.Sma(prices, 24);
+            var smaPoints = new List<PointDto>();
+            for (var i = 0; i < points.Count; i++)
+                if (sma[i] is { } v) smaPoints.Add(new PointDto(points[i].TimestampUtc, v));
+            overlays = [new OverlayDto("SMA 24", smaPoints)];
+        }
+        catch (HttpRequestException)
+        {
+            error = "Brak połączenia z API.";
+        }
+    }
+}

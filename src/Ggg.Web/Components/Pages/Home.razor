@@ -30,7 +30,7 @@ else
             @foreach (var q in quotes)
             {
                 <tr>
-                    <td>@q.Name</td>
+                    <td><a href="/item/@Uri.EscapeDataString(q.ItemKey)">@q.Name</a></td>
                     <td>@q.Category</td>
                     <td>@q.PriceDivine</td>
                     <td>@(q.LowLiquidity ? "niskopłynne" : q.Change24hPercent is null ? "-" : $"{q.Change24hPercent}%")</td>

@@ -1,0 +1,31 @@
+@using Ggg.Core
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div id="@_id" style="width:100%;height:@(Height)px"></div>
+
+@code {
+    private readonly string _id = $"chart-{Guid.NewGuid():N}";
+    private bool _dirty = true;
+
+    [Parameter] public int Height { get; set; } = 400;
+    [Parameter] public IReadOnlyList<OhlcPointDto>? Candles { get; set; }
+    [Parameter] public IReadOnlyList<PointDto>? Line { get; set; }
+    [Parameter] public IReadOnlyList<OverlayDto>? Overlays { get; set; }
+
+    protected override void OnParametersSet() => _dirty = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_dirty) return;
+        _dirty = false;
+        await JS.InvokeVoidAsync("gggPriceChart.render", _id, new { candles = Candles, line = Line, overlays = Overlays });
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("gggPriceChart.dispose", _id); }
+        catch (JSDisconnectedException) { }
+    }
+}

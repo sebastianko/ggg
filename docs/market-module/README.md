@@ -1,6 +1,6 @@
 # Moduł Rynek POE2 (odpowiednik „Finanse”)
 
-Status: Draft v0.4 (decyzje: Blazor, SQLite, kategorie = całe Currency Exchange, interwał 60/min 15, P1 w MVP)
+Status: Draft v0.5 (decyzje: Blazor, SQLite, kategorie = całe Currency Exchange, interwał 60/min 15, P1 w MVP, wykresy: Radzen + Lightweight Charts)
 
 Dashboardy i parytet z Perplexity Finance: zobacz `dashboards.md`.
 
@@ -53,7 +53,7 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 ## 5. Architektura (.NET)
 - **Ggg.Collector** (Worker Service): harmonogram pobierań (domyślnie 60 min, minimum 15 min), normalizacja, zapis snapshotów i agregatów OHLC.
 - **Ggg.Api** (ASP.NET Core): REST/SignalR dla web i nakładki.
-- **Ggg.Web** (Blazor): dashboardy. Decyzja: Blazor.
+- **Ggg.Web** (Blazor, tryb Interactive Server dla stron z wykresami): dashboardy. Decyzja: Blazor.
 - **Ggg.Overlay** (WPF/WinUI, Windows): po MVP.
 - **Baza**: SQLite (EF Core / Microsoft.Data.Sqlite). Decyzja: SQLite.
 
@@ -90,7 +90,7 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 ## 9. ADR-003: Technologia web
 - Status: Zaakceptowany.
 - Decyzja: Blazor (jedna platforma .NET, współdzielone modele DTO z API).
-- Konsekwencje: biblioteka wykresów musi obsługiwać wykresy liniowe, świecowe i heatmapę.
+- Konsekwencje: biblioteki wykresów wybrane w ADR-006.
 
 ## 10. ADR-004: Kategorie w MVP
 - Status: Zaakceptowany.
@@ -103,7 +103,19 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 - Decyzja: do MVP wchodzą kroki 1–3 oraz wszystkie dashboardy oznaczone P1 w `dashboards.md`.
 - Konsekwencje: zakres MVP rośnie istotnie względem v0.3; dodatkowe elementy: agregaty OHLC, indeksy kategorii, heatmapa, movers, screener, porównania, alerty w web, eksport CSV.
 
-## 12. Zakres MVP
+## 12. ADR-006: Biblioteki wykresów
+- Status: Zaakceptowany.
+- Kontekst: potrzebne wykresy liniowe i świecowe ze średnimi, porównania oraz heatmapa i treemapa. Perplexity Finance korzysta z wykresów TradingView.
+- Decyzja (opcja B): Radzen.Blazor (MIT, natywny Blazor) dla heatmapy, treemapy i pozostałych wykresów; TradingView Lightweight Charts (Apache-2.0) przez cienką warstwę JS interop dla wykresu ceny przedmiotu (linia, świece, SMA/EMA, wolumen, porównanie).
+- Konsekwencje:
+  - plik JS Lightweight Charts hostowany lokalnie w `wwwroot/lib/lightweight-charts/` (bez CDN, zgodnie z NFR-07 i self-hostingiem);
+  - licencja wymaga wskazania TradingView jako twórcy biblioteki: notka atrybucji w stopce aplikacji i plik NOTICE;
+  - Lightweight Charts nie obsługuje heatmapy ani treemapy; te widoki robi Radzen;
+  - strony z wykresami działają w trybie Interactive Server;
+  - dwie biblioteki to większa złożoność utrzymania.
+- Do zweryfikowania: wersja i zgodność Radzen.Blazor 13.4.1 z docelową wersją .NET oraz działanie heatmapy/treemapy na prototypie. Fallback: własny widok SVG/CSS.
+
+## 13. Zakres MVP
 W zakresie:
 1. Collector + model danych + jedna liga, wszystkie kategorie Currency Exchange, agregaty OHLC.
 2. API: notowania, historia, OHLC, indeksy, movers, screener, watchlista, alerty, eksport CSV.
@@ -111,7 +123,7 @@ W zakresie:
 
 Po MVP (P2): nakładka Windows, kalkulatory (flip, arbitraż, stash), oś zdarzeń i kalendarz, opisy dzienne, portfolio, wiadomości.
 
-## 13. Ryzyka
+## 14. Ryzyka
 - Zmiany lub brak API dla POE2, limity zapytań, ToS.
 - Płytki rynek i pozycje niskopłynne: skoki cen i zmiany %, ceny odstające, manipulacje (mediana, próg wolumenu, filtrowanie).
 - Giełda działa na parach walut: wymagana normalizacja do waluty bazowej.
@@ -119,8 +131,9 @@ Po MVP (P2): nakładka Windows, kalkulatory (flip, arbitraż, stash), oś zdarze
 - SQLite: ograniczona współbieżność zapisu; ograniczone przez jeden proces zapisujący.
 - Dane godzinowe: świece i zmienność są zgrubne; luki przy odpowiedziach 304.
 - Wzrost zakresu MVP: ryzyko opóźnień.
+- Dwie biblioteki wykresów i JS interop: większa złożoność, wymagana atrybucja TradingView.
 
-## 14. Otwarte pytania
-- Biblioteka wykresów dla Blazor (świece, heatmapa).
+## 15. Otwarte pytania
 - Waga indeksu kategorii: wolumen w Divine (propozycja) czy równe wagi.
 - Domyślna wartość progu minimalnego wolumenu (kod: 10 Divine).
+- Sposób dostarczania alertów w web (SignalR, e-mail, oba).
