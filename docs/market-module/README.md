@@ -1,6 +1,6 @@
 # Moduł Rynek POE2 (odpowiednik „Finanse”)
 
-Status: Draft v0.7 (decyzje: Blazor, SQLite, kategorie = całe Currency Exchange, interwał 60/min 15, P1 w MVP, wykresy: Radzen + Lightweight Charts, indeksy: ADR-007 z korektą wzoru)
+Status: Draft v0.8 (decyzje: Blazor, SQLite, kategorie = całe Currency Exchange, interwał 60/min 15, P1 w MVP, wykresy: Radzen + Lightweight Charts, indeksy: ADR-007 z korektą wzoru i doprecyzowaną zmiennością)
 
 Dashboardy i parytet z Perplexity Finance: zobacz `dashboards.md`.
 
@@ -113,7 +113,7 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
 - Do zweryfikowania: zgodność Radzen.Blazor 13.4.1 z docelową wersją .NET oraz heatmapa/treemapa na prototypie. Fallback: własny widok SVG/CSS.
 
 ## 13. ADR-007: Metodyka indeksów kategorii
-- Status: Zaakceptowany (korekta wzoru w v0.7).
+- Status: Zaakceptowany (v0.7: korekta wzoru; v0.8: doprecyzowanie zmiany i zmienności zgodnie z implementacją).
 - Kontekst: pasek indeksów (FR-13) wymaga zdefiniowanych wag. Nie mamy podaży przedmiotów, więc nie da się liczyć kapitalizacji. Dane są godzinowe, ceny w Divine.
 - Decyzja:
   - indeks łańcuchowy, liczony przy każdym cyklu zbierania (domyślnie co godzinę) na względnych zmianach cen: I(t) = I(t-1) * suma(w_i * P_i(t) / P_i(t-1)) / suma(w_i), gdzie suma obejmuje pozycje z ceną w momentach t i t-1 (wagi renormalizowane); wartość bazowa 100 przy pierwszym obliczeniu per liga i indeks;
@@ -124,11 +124,12 @@ Zakres MVP oznaczono [MVP]; pozostałe po MVP.
   - wyłączenie waluty bazowej (Divine) ze wszystkich indeksów, bo jej cena w Divine zawsze wynosi 1; indeks pokazuje siłę nabywczą Divine względem reszty rynku;
   - luki: brak snapshotu = przeniesienie ostatniej ceny (do 24 h), potem pozycja wypada z danej godziny, a wagi są renormalizowane;
   - indeksy: po jednym na kategorię (klucz `cat:{Kategoria}`) oraz indeks całego rynku (klucz `market`), te same zasady;
-  - zmienność indeksu: odchylenie standardowe godzinowych zwrotów logarytmicznych z 24 h;
+  - zmiana indeksu (od v0.8): różnica procentowa między ostatnim a najstarszym punktem okna 25 h, liczona przez API z zapisanej serii; przy rozpiętości krótszej niż 1 h brak wartości. W pierwszej dobie historii jest to zmiana z dostępnego okna, a nie pełna zmiana 24h;
+  - zmienność indeksu (od v0.8): próbkowe odchylenie standardowe logarytmicznych zwrotów między kolejnymi punktami z okna 25 h (do 24 zwrotów godzinowych), wyrażone w procentach i liczone przez API z zapisanej serii; brak wartości przy mniej niż 2 zwrotach;
   - świece OHLC indeksu liczone z serii indeksu (nie z ważenia świec pozycji), tylko dzienne i tygodniowe; widok 1D jest liniowy, bo przy danych godzinowych świeca godzinowa ma jeden punkt;
   - kontrola dryfu łańcucha: raz na dobę porównanie z indeksem bezpośrednim (wagi z jednego dnia), ostrzeżenie w logu przy odchyleniu powyżej 1%;
   - parametry w konfiguracji `Index:*` (WindowDays, MaxWeight, MinAvgVolume, MinPoints, MaxStaleHours, ExcludeKeys).
-- Stan wdrożenia: wdrożone są wagi, limit, kwalifikacja, łańcuch, przenoszenie cen i zapis do tabel IndexWeights i IndexValues. Niewdrożone: zmienność indeksu, świece indeksu, kontrola dryfu, backfill historii.
+- Stan wdrożenia: wdrożone są wagi, limit, kwalifikacja, łańcuch, przenoszenie cen i zapis do tabel IndexWeights i IndexValues (Collector), endpointy `/api/indices` i `/api/indices/history` ze zmianą i zmiennością (API) oraz pasek indeksów i strona wykresu liniowego `/index?key=` (Web). Niewdrożone: świece OHLC indeksu, kontrola dryfu, backfill historii. Kod nie był jeszcze kompilowany ani testowany na rzeczywistych danych.
 - Konsekwencje: nowe tabele IndexValues i IndexWeights; Collector liczy indeksy po zapisie snapshotów; wyniki są odtwarzalne z snapshotów (NFR-08). Rozważone i odrzucone: równe wagi (szum z pozycji niskopłynnych) oraz formuły Fisher/Törnqvist (nadmiar złożoności dla danych godzinowych).
 
 ## 14. Zakres MVP
@@ -148,8 +149,9 @@ Po MVP (P2): nakładka Windows, kalkulatory (flip, arbitraż, stash), oś zdarze
 - Dane godzinowe: świece i zmienność są zgrubne; luki przy odpowiedziach 304.
 - Wzrost zakresu MVP: ryzyko opóźnień.
 - Dwie biblioteki wykresów i JS interop: większa złożoność, wymagana atrybucja TradingView.
-- Dryf indeksu łańcuchowego przy dużych wahaniach cen oraz zmiany składu po rebalansowaniu dziennym.
+- Dryf indeksu łańcuchowego przy dużych wahaniach cen oraz zmiany składu po rebalansowaniu dziennym; kontrola dryfu nie jest jeszcze wdrożona.
 - Id waluty bazowej w poe.ninja (domyślnie `divine`) i semantyka wolumenu źródła nie są zweryfikowane na prawdziwych danych.
+- Brak backfillu indeksów: zmiana i zmienność są puste lub zgrubne w pierwszej dobie po starcie.
 
 ## 16. Otwarte pytania
 - Domyślna wartość progu minimalnego wolumenu (kod: 10 Divine) i jej wpływ na kwalifikację do indeksów.
